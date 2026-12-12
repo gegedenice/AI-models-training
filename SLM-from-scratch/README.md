@@ -1,0 +1,738 @@
+# Pré-entraîner un petit modèle de langage (SLM) *from scratch* — guide pas à pas
+
+> Document d'accompagnement du notebook [`gpt2-pytorch.ipynb`](./gpt2-pytorch.ipynb).
+> Objectif : comprendre **chaque ligne** d'un pré-entraînement de type GPT‑2, des données brutes jusqu'à la génération de texte, avec un modèle assez petit (~30 M de paramètres) pour tourner sur un seul GPU (Colab).
+
+---
+
+## Sommaire
+
+0. [Vue d'ensemble : que fait-on exactement ?](#0-vue-densemble--que-fait-on-exactement-)
+1. [Les données : TinyStories](#1-les-données--tinystories)
+2. [La tokenisation : du texte aux entiers](#2-la-tokenisation--du-texte-aux-entiers)
+3. [Fabriquer des batchs entrée → cible](#3-fabriquer-des-batchs-entrée--cible)
+4. [L'architecture, brique par brique](#4-larchitecture-brique-par-brique)
+   - 4.1 [`LayerNorm`](#41-layernorm--remettre-les-valeurs-à-léchelle)
+   - 4.2 [`CausalSelfAttention`](#42-causalselfattention--faire-communiquer-les-tokens)
+   - 4.3 [`MLP`](#43-mlp--faire-réfléchir-chaque-token-individuellement)
+   - 4.4 [`Block`](#44-block--assembler-attention--mlp-avec-des-connexions-résiduelles)
+   - 4.5 [`GPTConfig` et `GPT`](#45-gptconfig-et-gpt--le-modèle-complet)
+5. [La configuration choisie et le nombre de paramètres](#5-la-configuration-choisie-et-le-nombre-de-paramètres)
+6. [La fonction de perte](#6-la-fonction-de-perte--prédire-le-token-suivant)
+7. [La configuration d'entraînement](#7-la-configuration-dentraînement)
+8. [La boucle d'entraînement](#8-la-boucle-dentraînement)
+9. [Lire les courbes de perte](#9-lire-les-courbes-de-perte)
+10. [Générer du texte (inférence)](#10-générer-du-texte-inférence)
+11. [Points d'attention et pistes d'amélioration](#11-points-dattention-et-pistes-damélioration)
+12. [Glossaire](#12-glossaire)
+13. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#13-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
+
+---
+
+## 0. Vue d'ensemble : que fait-on exactement ?
+
+Un modèle de langage **décodeur** (famille GPT) apprend une seule chose :
+
+> **étant donné une suite de tokens, prédire le token suivant.**
+
+Tout le reste (écrire une histoire, répondre à une question…) découle de cette tâche répétée en boucle. Le *pré-entraînement* consiste à faire cette prédiction des millions de fois sur un grand corpus de texte, en ajustant les poids du réseau à chaque erreur.
+
+Le pipeline du notebook :
+
+```
+ Texte brut (TinyStories)
+        │  Étape 1 : chargement HF datasets
+        ▼
+ Tokenisation BPE GPT-2 (tiktoken)          "Once upon a time" → [7454, 2402, 257, 640]
+        │  Étape 2 : écriture dans train.bin / validation.bin
+        ▼
+ Batchs (x, y) décalés d'un token          x = [7454, 2402, 257]   y = [2402, 257, 640]
+        │  Étape 3 : get_batch()
+        ▼
+ Modèle GPT (embeddings → 6 blocs Transformer → tête de prédiction)
+        │  Étape 4 : architecture
+        ▼
+ Perte d'entropie croisée  ── rétropropagation ──►  mise à jour des poids (AdamW)
+        │  Étapes 5 à 8 : boucle d'entraînement
+        ▼
+ Génération auto-régressive : on prédit un token, on l'ajoute, on recommence
+        Étape 10 : inférence
+```
+
+Le code est largement inspiré de [nanoGPT](https://github.com/karpathy/nanoGPT) d'Andrej Karpathy, simplifié.
+
+---
+
+## 1. Les données : TinyStories
+
+```python
+from datasets import load_dataset
+ds = load_dataset("roneneldan/TinyStories")
+```
+
+[TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) est un corpus **synthétique** d'environ 2,1 millions d'histoires courtes (train) + 22 000 (validation), générées par GPT‑3.5/GPT‑4 avec un vocabulaire d'enfant de 3‑4 ans.
+
+**Pourquoi ce choix ?** Parce que le langage y est simple et répétitif : un tout petit modèle peut y apprendre une grammaire correcte et une cohérence narrative minimale en quelques heures de GPU. Sur du texte « adulte » (Wikipedia, web), le même modèle produirait une bouillie beaucoup moins lisible. C'est l'idée centrale de l'article *TinyStories* (Eldan & Li, 2023) : **réduire la complexité des données permet d'étudier les modèles de langage à petite échelle**.
+
+---
+
+## 2. La tokenisation : du texte aux entiers
+
+Un réseau de neurones ne manipule que des nombres. On découpe donc le texte en **tokens** (morceaux de mots) et on remplace chaque token par son identifiant dans un vocabulaire.
+
+```python
+enc = tiktoken.get_encoding("gpt2")
+
+def process(example):
+    ids = enc.encode_ordinary(example['text'])
+    return {'ids': ids, 'len': len(ids)}
+```
+
+- **`tiktoken` / encodage `gpt2`** : le tokenizer BPE (*Byte Pair Encoding*) d'origine de GPT‑2, avec un vocabulaire de **50 257 tokens**. On ne l'entraîne pas : on réutilise celui d'OpenAI.
+- **`encode_ordinary`** : encode le texte sans interpréter les tokens spéciaux (comme `<|endoftext|>`).
+- **BPE en une phrase** : on part des octets, puis on fusionne itérativement les paires les plus fréquentes. Les mots courants deviennent un seul token (`" time"`), les mots rares sont découpés en plusieurs sous-mots.
+
+### Stockage sur disque avec `np.memmap`
+
+```python
+dtype = np.uint16   # 50 256 < 2^16 = 65 536 → chaque id tient sur 2 octets
+arr = np.memmap(filename, dtype=dtype, mode='w+', shape=(arr_len,))
+```
+
+Toutes les histoires tokenisées sont **concaténées bout à bout** dans un seul grand tableau d'entiers, écrit dans `train.bin` et `validation.bin`.
+
+- `uint16` divise par 4 la place occupée par rapport à `int64`.
+- `memmap` (*memory-mapped file*) permet de lire le fichier comme un tableau NumPy **sans le charger entièrement en RAM** : seules les portions lues sont chargées.
+- L'écriture se fait par **1 024 shards** pour aller plus vite qu'exemple par exemple.
+
+> 💡 Les histoires sont collées sans séparateur (`encode_ordinary` n'ajoute pas `<|endoftext|>`). Le modèle voit donc parfois la fin d'une histoire enchaîner sur le début d'une autre — on le remarque dans les générations (« …loved playing with his toys.Once upon… »).
+
+---
+
+## 3. Fabriquer des batchs entrée → cible
+
+```python
+def get_batch(split):
+    data = np.memmap('train.bin' if split == 'train' else 'validation.bin', dtype=np.uint16, mode='r')
+    ix = torch.randint(len(data) - block_size, (batch_size,))
+    x = torch.stack([torch.from_numpy((data[i:i+block_size]).astype(np.int64)) for i in ix])
+    y = torch.stack([torch.from_numpy((data[i+1:i+1+block_size]).astype(np.int64)) for i in ix])
+    ...
+```
+
+C'est **le cœur de l'apprentissage auto-supervisé** : aucune annotation humaine, la cible est le texte lui‑même **décalé d'un cran**.
+
+1. On tire `batch_size` (32) positions aléatoires `i` dans le corpus.
+2. `x` = les `block_size` (128) tokens à partir de `i`.
+3. `y` = les 128 tokens à partir de `i+1`.
+
+Exemple avec `block_size = 4` :
+
+| position | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `x` | Once | upon | a | time |
+| `y` | upon | a | time | there |
+
+Une seule séquence fournit en fait **128 exemples d'entraînement** en parallèle : « après *Once*, prédire *upon* », « après *Once upon*, prédire *a* », etc. C'est le masque causal de l'attention (§4.2) qui garantit que la position `t` ne « triche » pas en regardant les positions suivantes.
+
+Détails techniques :
+- `.astype(np.int64)` : PyTorch attend des indices `long` pour `nn.Embedding`.
+- `pin_memory()` + `non_blocking=True` : sur GPU, rend la copie CPU → GPU asynchrone (petit gain de vitesse).
+- Le `memmap` est recréé à chaque appel pour éviter une fuite mémoire connue.
+
+---
+
+## 4. L'architecture, brique par brique
+
+Vue d'ensemble du modèle et **des formes des tenseurs** (B = taille du batch, T = longueur de séquence, C = `n_embd` = 384, V = taille du vocabulaire = 50 257) :
+
+```
+idx  (B, T)  entiers
+  │
+  ├─ wte : Embedding(V, C)  ──► tok_emb (B, T, C)   "quel mot ?"
+  ├─ wpe : Embedding(T_max, C) ► pos_emb (T, C)     "à quelle position ?"
+  ▼
+x = dropout(tok_emb + pos_emb)        (B, T, C)
+  │
+  ▼  ┌──────────────── Block × n_layer (6) ────────────────┐
+     │  x = x + Attention( LayerNorm(x) )   ← communication │
+     │  x = x + MLP( LayerNorm(x) )         ← calcul        │
+     └──────────────────────────────────────────────────────┘
+  ▼
+x = LayerNorm final (ln_f)            (B, T, C)
+  │
+  ▼
+lm_head : Linear(C, V)  ──► logits (B, T, V)   un score par mot du vocabulaire
+```
+
+Les classes du notebook s'emboîtent ainsi :
+
+```
+GPT
+├── transformer.wte          (Embedding des tokens)
+├── transformer.wpe          (Embedding des positions)
+├── transformer.drop         (Dropout)
+├── transformer.h  = [Block, Block, …]   ← n_layer fois
+│     └── Block
+│         ├── ln1  : LayerNorm
+│         ├── attn : CausalSelfAttention
+│         ├── ln2  : LayerNorm
+│         └── mlp  : MLP
+├── transformer.ln_f         (LayerNorm final)
+└── lm_head                  (Linear → vocabulaire, poids partagés avec wte)
+```
+
+### 4.1 `LayerNorm` : remettre les valeurs à l'échelle
+
+```python
+class LayerNorm(nn.Module):
+    def __init__(self, ndim, bias):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(ndim))
+        self.bias = nn.Parameter(torch.zeros(ndim)) if bias else None
+    def forward(self, x):
+        return F.layer_norm(x, self.weight.shape, self.weight, self.bias, 1e-5)
+```
+
+**Rôle** : pour chaque token, on prend son vecteur de 384 valeurs et on le **normalise** (moyenne 0, variance 1), puis on applique une échelle `weight` (γ) et un décalage `bias` (β) appris :
+
+$$
+\text{LN}(x) = \gamma \cdot \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta
+$$
+
+**Pourquoi ?** Au fil des couches, les activations peuvent exploser ou s'effondrer, ce qui rend l'apprentissage instable. La normalisation garde les valeurs dans une plage raisonnable.
+
+**Pourquoi réécrire la classe alors que `nn.LayerNorm` existe ?** Uniquement pour pouvoir **désactiver le biais** (`bias=False`), option qui n'existait pas dans les anciennes versions de PyTorch. Ici `bias=True`, donc c'est équivalent à `nn.LayerNorm(384)`.
+
+> 📌 Contrairement à la *BatchNorm* (vision), la *LayerNorm* normalise **chaque token indépendamment** sur sa dimension de features, pas sur le batch. Elle se comporte donc pareil à l'entraînement et à l'inférence.
+
+### 4.2 `CausalSelfAttention` : faire communiquer les tokens
+
+C'est la pièce maîtresse du Transformer : **le seul endroit où les tokens échangent de l'information entre eux**.
+
+#### L'intuition : requêtes, clés, valeurs
+
+Chaque token produit trois vecteurs :
+- **Query (q)** — « qu'est-ce que je cherche ? »
+- **Key (k)** — « qu'est-ce que je contiens / à quoi je réponds ? »
+- **Value (v)** — « quelle information je transmets si on me choisit ? »
+
+Le token à la position `t` compare sa *query* aux *keys* de tous les tokens précédents (produit scalaire = similarité). Ces scores, passés dans un softmax, donnent des **poids d'attention** qui servent à faire une **moyenne pondérée des values**.
+
+$$
+\text{Attention}(Q,K,V) = \text{softmax}\left(\frac{QK^\top}{\sqrt{d_k}} + \text{masque}\right) V
+$$
+
+Exemple : dans « *The dragon grabbed the lion. Then **it*** … », le token *it* peut apprendre à porter une forte attention sur *dragon*.
+
+#### Le code, ligne par ligne
+
+```python
+self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd, bias=config.bias)
+```
+Une **seule** couche linéaire calcule q, k et v d'un coup (384 → 3×384 = 1 152), plus efficace que trois couches séparées.
+
+```python
+B, T, C = x.size()
+q, k, v = self.c_attn(x).split(self.n_embd, dim=2)       # 3 tenseurs (B, T, 384)
+k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)   # (B, 6, T, 64)
+```
+**Multi-têtes** : les 384 dimensions sont découpées en `n_head = 6` têtes de **64 dimensions** chacune. Chaque tête calcule sa propre attention indépendamment, ce qui permet au modèle de suivre plusieurs types de relations en parallèle (syntaxe, coréférence, proximité…). Le `transpose(1, 2)` place l'axe des têtes avant l'axe du temps pour que les calculs se fassent tête par tête.
+
+```python
+if self.flash:
+    y = F.scaled_dot_product_attention(q, k, v, attn_mask=None,
+            dropout_p=self.attn_dropout.p if self.training else 0.0, is_causal=True)
+```
+Version rapide : PyTorch ≥ 2.0 fournit un noyau optimisé (*FlashAttention*) qui fait tout le calcul en une fois. `is_causal=True` applique le masque causal.
+
+```python
+else:
+    att = (q @ k.transpose(-2, -1)) * (1.0 / math.sqrt(k.size(-1)))   # (B, 6, T, T)
+    att = att.masked_fill(self.bias[:, :, :T, :T] == 0, float('-inf'))
+    att = F.softmax(att, dim=-1)
+    att = self.attn_dropout(att)
+    y = att @ v                                                         # (B, 6, T, 64)
+```
+Version « à la main », **très instructive** — c'est exactement la formule ci-dessus :
+
+1. `q @ kᵀ` : matrice T×T des similarités entre chaque paire de tokens.
+2. `/ √64` : sans cette division, les produits scalaires deviennent grands, le softmax sature (une seule valeur ≈ 1) et les gradients s'annulent.
+3. **Masque causal** : `self.bias` (mal nommé, c'est le masque !) est une matrice triangulaire inférieure de 1 créée par `torch.tril`. Les cases « futures » reçoivent `-inf`, qui devient **0 après softmax** :
+
+   ```
+           Once upon  a  time        (clés)
+   Once  [  1    0    0    0  ]
+   upon  [  1    1    0    0  ]
+   a     [  1    1    1    0  ]
+   time  [  1    1    1    1  ]
+   (requêtes)
+   ```
+   Le token *a* peut regarder *Once*, *upon* et lui-même, jamais *time*. **C'est ce qui fait de GPT un modèle *causal* / *décodeur*** — et c'est la différence majeure avec un encodeur type BERT (voir §13).
+4. `softmax` : chaque ligne devient une distribution de probabilités (somme = 1).
+5. `att @ v` : moyenne pondérée des *values*.
+
+```python
+y = y.transpose(1, 2).contiguous().view(B, T, C)   # on recolle les 6 têtes → (B, T, 384)
+y = self.resid_dropout(self.c_proj(y))             # projection de sortie 384 → 384
+```
+On concatène les sorties des 6 têtes, puis une projection linéaire `c_proj` les mélange.
+
+### 4.3 `MLP` : faire « réfléchir » chaque token individuellement
+
+```python
+class MLP(nn.Module):
+    def __init__(self, config):
+        self.c_fc   = nn.Linear(config.n_embd, 4 * config.n_embd)   # 384 → 1536
+        self.gelu   = nn.GELU()
+        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)   # 1536 → 384
+        self.dropout = nn.Dropout(config.dropout)
+    def forward(self, x):
+        return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
+```
+
+Après l'attention (où les tokens ont **échangé** de l'information), le MLP (aussi appelé *feed-forward network*, FFN) **traite chaque token séparément**, avec les mêmes poids pour toutes les positions.
+
+- **Expansion ×4** (384 → 1 536) puis **compression** (1 536 → 384) : on projette dans un espace plus grand où il est plus facile de séparer/combiner des caractéristiques, puis on revient à la dimension du flux résiduel.
+- **GELU** : la non-linéarité. Sans elle, empiler des couches linéaires reviendrait à une seule couche linéaire. GELU est une version « douce » de ReLU.
+- On considère souvent que c'est dans les MLP que le modèle **stocke une grande partie de ses « connaissances »** (associations factuelles, motifs fréquents). Ils représentent ici ~2/3 des paramètres de chaque bloc.
+
+> Formule mnémotechnique de Karpathy : **l'attention, c'est la communication ; le MLP, c'est le calcul.**
+
+### 4.4 `Block` : assembler attention + MLP avec des connexions résiduelles
+
+```python
+class Block(nn.Module):
+    def forward(self, x):
+        x = x + self.attn(self.ln1(x))
+        x = x + self.mlp(self.ln2(x))
+        return x
+```
+
+Deux idées essentielles en trois lignes :
+
+**1. Les connexions résiduelles (`x = x + …`)**
+Chaque sous-couche ne remplace pas `x`, elle **ajoute une correction**. On peut imaginer un « flux résiduel » (*residual stream*) qui traverse tout le réseau et dans lequel chaque couche lit et écrit. Avantages :
+- le gradient circule directement de la sortie vers l'entrée (autoroute du gradient), ce qui permet d'empiler beaucoup de couches ;
+- au début de l'entraînement, chaque bloc est proche de l'identité, donc le réseau est stable.
+
+**2. La pré-normalisation (*Pre-LN*)**
+La `LayerNorm` est appliquée **avant** l'attention et le MLP, à l'intérieur de la branche (`attn(ln1(x))`), et non après l'addition comme dans le Transformer original de 2017 (*Post-LN*). C'est le choix de GPT‑2 : l'entraînement est nettement plus stable, et il faut alors une `LayerNorm` finale (`ln_f`) en sortie de la pile.
+
+```
+        x ─────────────┬──────────────────────►(+)──► x'
+                       │                        ▲
+                       └─► LayerNorm ─► Attn ───┘
+       x' ─────────────┬──────────────────────►(+)──► x''
+                       │                        ▲
+                       └─► LayerNorm ─► MLP ────┘
+```
+
+Un bloc **conserve la forme** `(B, T, C)` : on peut donc en empiler autant qu'on veut. Le « deep » de *deep learning*, c'est `n_layer`.
+
+### 4.5 `GPTConfig` et `GPT` : le modèle complet
+
+#### La configuration
+
+```python
+@dataclass
+class GPTConfig:
+    block_size: int     # longueur max du contexte (fenêtre de contexte)
+    vocab_size: int     # taille du vocabulaire du tokenizer
+    n_layer: int        # nombre de blocs Transformer empilés (profondeur)
+    n_head: int         # nombre de têtes d'attention par bloc
+    n_embd: int         # dimension des vecteurs (largeur du modèle)
+    dropout: float = 0.0
+    bias: bool = True   # biais dans les Linear et LayerNorm
+```
+
+Une `dataclass` regroupe tous les hyperparamètres d'**architecture**. Changer ces 5 nombres suffit à passer d'un jouet à GPT‑2 complet :
+
+| Modèle | `n_layer` | `n_head` | `n_embd` | `block_size` | Paramètres |
+|---|---|---|---|---|---|
+| **Ce notebook** | 6 | 6 | 384 | 128 | ~30 M |
+| GPT‑2 small | 12 | 12 | 768 | 1 024 | 124 M |
+| GPT‑2 medium | 24 | 16 | 1 024 | 1 024 | 350 M |
+| GPT‑2 large | 36 | 20 | 1 280 | 1 024 | 774 M |
+| GPT‑2 XL | 48 | 25 | 1 600 | 1 024 | 1,5 Md |
+
+Contrainte : `n_embd` doit être divisible par `n_head` (d'où l'`assert` dans l'attention). Ici 384 / 6 = 64 dimensions par tête, comme dans GPT‑2.
+
+#### Le constructeur
+
+```python
+self.transformer = nn.ModuleDict(dict(
+    wte=nn.Embedding(config.vocab_size, config.n_embd),   # word token embedding
+    wpe=nn.Embedding(config.block_size, config.n_embd),   # word position embedding
+    drop=nn.Dropout(config.dropout),
+    h=nn.ModuleList([Block(config) for _ in range(config.n_layer)]),
+    ln_f=LayerNorm(config.n_embd, config.bias),
+))
+self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+```
+
+- **`wte`** : une table de 50 257 lignes × 384 colonnes. Le token n° 7454 est remplacé par la ligne 7454. Ces vecteurs sont **appris** : des mots proches en sens finissent avec des vecteurs proches.
+- **`wpe`** : l'attention est par nature insensible à l'ordre (c'est une moyenne pondérée). Il faut donc **injecter la position** : chaque position 0…127 a son propre vecteur appris, **additionné** à celui du token. (Les modèles récents utilisent plutôt RoPE, voir §11.)
+- **`h`** : la pile de blocs.
+- **`lm_head`** (*language modeling head*) : projette chaque vecteur final de 384 dimensions vers 50 257 scores, un par mot du vocabulaire.
+
+#### Le partage de poids (*weight tying*)
+
+```python
+self.transformer.wte.weight = self.lm_head.weight
+```
+
+La matrice d'entrée (token → vecteur) et celle de sortie (vecteur → scores de tokens) sont **la même matrice**. Intuition : si deux mots ont un sens proche, ils doivent avoir des vecteurs proches **et** des probabilités proches en sortie. Gain : ~19,3 M de paramètres économisés (ici, **les 2/3 du modèle** !) et souvent une meilleure généralisation.
+
+#### L'initialisation des poids
+
+```python
+def _init_weights(self, module):
+    if isinstance(module, nn.Linear):   nn.init.normal_(module.weight, mean=0.0, std=0.02)
+    elif isinstance(module, nn.Embedding): nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+for pn, p in self.named_parameters():
+    if pn.endswith('c_proj.weight'):
+        nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * config.n_layer))
+```
+
+- Tous les poids sont tirés selon une loi normale de petit écart-type (0,02), comme dans GPT‑2.
+- **Astuce** : les couches `c_proj` (celles qui **écrivent dans le flux résiduel**, en sortie d'attention et de MLP) sont initialisées encore plus petites, divisées par √(2 × n_layer). Il y a 2 × n_layer additions dans le flux résiduel ; sans cette correction, la variance du flux grossirait avec la profondeur.
+
+#### Le `forward`
+
+```python
+def forward(self, idx, targets=None):
+    pos = torch.arange(0, t, dtype=torch.long, device=device)   # [0, 1, …, T-1]
+    tok_emb = self.transformer.wte(idx)        # (B, T, C)
+    pos_emb = self.transformer.wpe(pos)        # (T, C) — diffusé (broadcast) sur B
+    x = self.transformer.drop(tok_emb + pos_emb)
+    for block in self.transformer.h:
+        x = block(x)
+    x = self.transformer.ln_f(x)
+
+    if targets is not None:                     # ENTRAÎNEMENT
+        logits = self.lm_head(x)                # (B, T, V) : une prédiction par position
+        loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1)
+        return logits, loss
+    else:                                       # INFÉRENCE
+        logits = self.lm_head(x[:, [-1], :])    # (B, 1, V) : seule la dernière position compte
+        return logits, None
+```
+
+Deux modes :
+- **Entraînement** : on calcule les logits pour **toutes** les positions et la perte contre les cibles.
+- **Inférence** : on ne calcule les logits que pour la **dernière** position (la seule dont on a besoin pour prédire le token suivant). Le `[-1]` entre crochets conserve la dimension temporelle → forme `(B, 1, V)`.
+
+---
+
+## 5. La configuration choisie et le nombre de paramètres
+
+```python
+config = GPTConfig(vocab_size=50257, block_size=128, n_layer=6, n_head=6,
+                   n_embd=384, dropout=0.1, bias=True)
+model = GPT(config)
+```
+
+Comptons les paramètres à la main (excellent exercice pour vérifier qu'on a compris l'architecture) :
+
+| Composant | Calcul | Paramètres |
+|---|---|---|
+| `wte` (= `lm_head`, partagés) | 50 257 × 384 | 19 298 688 |
+| `wpe` | 128 × 384 | 49 152 |
+| **Par bloc :** | | |
+| ‣ `ln1` + `ln2` | 2 × (384 + 384) | 1 536 |
+| ‣ `attn.c_attn` | 384 × 1 152 + 1 152 | 443 520 |
+| ‣ `attn.c_proj` | 384 × 384 + 384 | 147 840 |
+| ‣ `mlp.c_fc` | 384 × 1 536 + 1 536 | 591 360 |
+| ‣ `mlp.c_proj` | 1 536 × 384 + 384 | 590 208 |
+| ‣ **total d'un bloc** | | **1 774 464** |
+| 6 blocs | 6 × 1 774 464 | 10 646 784 |
+| `ln_f` | 384 + 384 | 768 |
+| **Total** | | **≈ 30,0 M** |
+
+À retenir :
+- **~64 % des paramètres sont dans la table d'embedding** : avec un vocabulaire de 50 k tokens et un modèle étroit, c'est le vocabulaire qui « coûte » le plus. (L'introduction du notebook vise 50‑60 M ; sans le *weight tying* on serait à ~49 M.)
+- Dans un bloc, le MLP pèse 2× plus que l'attention.
+- Règle approximative pour un bloc : **12 × n_embd²** paramètres.
+
+Vérification en une ligne :
+```python
+sum(p.numel() for p in model.parameters())   # ≈ 29 995 392 (les poids partagés ne sont comptés qu'une fois)
+```
+
+Signification des autres choix :
+- **`block_size=128`** : le modèle ne voit jamais plus de 128 tokens à la fois. Suffisant pour une histoire courte, mais c'est sa « mémoire » maximale.
+- **`dropout=0.1`** : à l'entraînement, 10 % des activations sont mises à zéro aléatoirement (régularisation contre le sur-apprentissage). Désactivé automatiquement en mode `eval()`.
+
+---
+
+## 6. La fonction de perte : prédire le token suivant
+
+La perte est calculée dans `GPT.forward` par **l'entropie croisée** (*cross-entropy*) :
+
+$$
+\mathcal{L} = -\frac{1}{B \cdot T}\sum_{b,t} \log p_\theta\left(y_{b,t} \mid x_{b,\le t}\right)
+$$
+
+En clair : pour chaque position, on regarde la probabilité que le modèle attribuait au **vrai** token suivant, et on pénalise selon `-log(proba)`. Proba = 1 → perte 0 ; proba ≈ 0 → perte énorme.
+
+Le `.view(-1, …)` aplatit les dimensions batch et temps : `(B, T, V)` → `(B·T, V)`, car `F.cross_entropy` attend une liste de prédictions.
+
+**Repères pour interpréter la valeur** :
+- Modèle qui répond au hasard uniforme : perte = ln(50 257) ≈ **10,8**. C'est à peu près là que démarre l'entraînement (9,4 au pas 500).
+- `exp(perte)` = **perplexité** ≈ « le modèle hésite entre combien de tokens ? ». Perte finale ≈ 2,39 → perplexité ≈ 11 : le modèle hésite en moyenne entre une dizaine de tokens au lieu de 50 257.
+
+La fonction `estimate_loss` (Step 5 du notebook) **n'entraîne rien** : elle mesure la perte moyenne sur `eval_iters` batchs de train et de validation, en mode `model.eval()` (dropout coupé) et `torch.inference_mode()` (pas de calcul de gradient), pour avoir une estimation moins bruitée qu'un seul batch.
+
+---
+
+## 7. La configuration d'entraînement
+
+```python
+learning_rate = 1e-4
+max_iters = 20000
+warmup_steps = 1000
+min_lr = 5e-4
+eval_iters = 500
+batch_size = 32
+block_size = 128
+gradient_accumulation_steps = 32
+```
+
+### Taille de batch effective et accumulation de gradient
+
+Un GPU de Colab ne peut pas forcément traiter un gros batch d'un coup. L'**accumulation de gradient** consiste à faire plusieurs passes avant/arrière (*micro-batchs*) en **additionnant les gradients**, puis à faire **une seule** mise à jour des poids :
+
+- taille d'un micro-batch : 32 séquences × 128 tokens = 4 096 tokens ;
+- batch effectif : 32 × 32 = **1 024 séquences ≈ 131 000 tokens par mise à jour** ;
+- d'où la division `loss = loss / gradient_accumulation_steps`, pour que la somme des gradients soit une moyenne.
+
+### L'optimiseur AdamW
+
+```python
+optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate,
+                              betas=(0.9, 0.95), weight_decay=0.1, eps=1e-9)
+```
+
+- **Adam** adapte le pas d'apprentissage à chaque paramètre à partir de moyennes mobiles du gradient (`beta1 = 0.9`) et de son carré (`beta2 = 0.95`). `beta2 = 0.95` (au lieu de 0.999 par défaut) rend l'optimiseur plus réactif — c'est le réglage standard des LLM.
+- **W = weight decay découplé** : à chaque pas, les poids sont légèrement ramenés vers 0 (`0.1`), une régularisation qui évite des poids trop grands.
+
+### Le planning du taux d'apprentissage (*learning rate schedule*)
+
+```python
+scheduler_warmup = LinearLR(optimizer, total_iters=warmup_steps)
+scheduler_decay  = CosineAnnealingLR(optimizer, T_max=max_iters - warmup_steps, eta_min=min_lr)
+scheduler = SequentialLR(optimizer, schedulers=[scheduler_warmup, scheduler_decay], milestones=[warmup_steps])
+```
+
+Schéma classique des LLM :
+1. **Warmup linéaire** : on part d'un LR très faible qu'on monte progressivement. Au début, les poids sont aléatoires et les gradients chaotiques ; un grand pas pourrait tout déstabiliser.
+2. **Décroissance cosinus** : le LR suit une demi-cosinusoïde jusqu'à `min_lr`, pour affiner en fin d'entraînement.
+
+> ⚠️ Ici `min_lr = 5e-4` est **plus grand** que `learning_rate = 1e-4` : la « décroissance » cosinus devient donc une **croissance** de 1e-4 à 5e-4 — on le voit dans les logs (`The current learning rate` passe de 0.00010 à 0.00050). Voir §11.
+
+### Précision mixte (*mixed precision*)
+
+```python
+dtype = 'bfloat16' if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else 'float16'
+ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=device_type, dtype=ptdtype)
+scaler = torch.cuda.amp.GradScaler(enabled=(dtype == 'float16'))
+```
+
+- Par défaut les calculs se font en `float32` (4 octets). Sur GPU, **`autocast`** exécute automatiquement les opérations qui le supportent (multiplications de matrices…) en 16 bits : ~2× plus rapide et moins de mémoire.
+- **`bfloat16`** garde la même plage de valeurs que `float32` (moins de précision) : pas de risque de dépassement.
+- **`float16`** a une plage réduite : de petits gradients peuvent s'arrondir à 0 (*underflow*). Le **`GradScaler`** multiplie la perte par un grand facteur avant la rétropropagation, puis divise les gradients d'autant avant la mise à jour. Il n'est activé qu'en `float16`.
+
+### Divers
+
+- `torch.set_default_device(device)` : les tenseurs créés sans précision de device iront sur le GPU.
+- `torch.manual_seed(42)` : reproductibilité.
+
+---
+
+## 8. La boucle d'entraînement
+
+```python
+for epoch in tqdm(range(max_iters)):
+    # (a) évaluation périodique + sauvegarde du meilleur modèle
+    if epoch % eval_iters == 0 and epoch != 0:
+        losses = estimate_loss(model)
+        ...
+        if losses['val'] < best_val_loss:
+            best_val_loss = losses['val']
+            torch.save(model.state_dict(), best_model_params_path)
+
+    # (b) un micro-batch
+    X, y = get_batch("train")
+    with ctx:
+        logits, loss = model(X, y)                      # passe avant
+        loss = loss / gradient_accumulation_steps
+        scaler.scale(loss).backward()                   # passe arrière : les gradients s'ACCUMULENT
+
+    # (c) mise à jour des poids tous les 32 micro-batchs
+    if ((epoch + 1) % gradient_accumulation_steps == 0) or (epoch + 1 == max_iters):
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=0.5)
+        scaler.step(optimizer)
+        scaler.update()
+        optimizer.zero_grad(set_to_none=True)           # remise à zéro pour le prochain cycle
+    scheduler.step()
+```
+
+Le cycle fondamental de tout entraînement de réseau de neurones :
+
+| Étape | Code | Ce qui se passe |
+|---|---|---|
+| Passe avant | `model(X, y)` | calcul des prédictions et de la perte |
+| Passe arrière | `.backward()` | calcul de ∂perte/∂poids pour chaque paramètre (rétropropagation) |
+| Écrêtage | `clip_grad_norm_(…, 0.5)` | si la norme globale du gradient dépasse 0.5, on la ramène à 0.5 → évite les « explosions » |
+| Mise à jour | `scaler.step(optimizer)` | AdamW modifie les poids |
+| Remise à zéro | `zero_grad()` | sinon les gradients continueraient de s'additionner |
+| Planning | `scheduler.step()` | ajuste le learning rate |
+
+Remarques :
+- Le mot `epoch` est trompeur : il s'agit d'une **itération** (un micro-batch), pas d'un passage complet sur le dataset. 20 000 itérations × 4 096 tokens ≈ **82 M de tokens vus**, alors que TinyStories en contient plusieurs centaines de millions : le modèle ne voit qu'**une fraction** du corpus.
+- Avec l'accumulation sur 32 micro-batchs, il n'y a en réalité que 20 000 / 32 = **625 mises à jour des poids**.
+- On sauvegarde le modèle qui a la **meilleure perte de validation** (*checkpointing*), pas forcément le dernier.
+
+---
+
+## 9. Lire les courbes de perte
+
+Extrait des logs :
+
+| Itération | Train loss | Val loss |
+|---|---|---|
+| 500 | 9,40 | 9,40 |
+| 2 000 | 6,64 | 6,64 |
+| 5 000 | 4,27 | 4,28 |
+| 10 000 | 3,17 | 3,18 |
+| 15 000 | 2,68 | 2,68 |
+| 19 500 | 2,39 | 2,39 |
+
+Lecture :
+- **La perte baisse encore à la fin** : le modèle n'a pas convergé, plus d'itérations l'amélioreraient.
+- **Train et validation sont quasi identiques** : **aucun sur-apprentissage**. Normal, puisque le modèle ne voit qu'une fraction des données et presque jamais deux fois la même séquence. En pré-entraînement, l'écart train/val est souvent négligeable ; c'est en fine-tuning sur petit dataset qu'il faut surveiller.
+
+> Le libellé de l'axe x du graphique (« Every 100 epochs ») devrait être « toutes les 500 itérations » (`eval_iters = 500`).
+
+---
+
+## 10. Générer du texte (inférence)
+
+```python
+@torch.no_grad()
+def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None):
+    for _ in range(max_new_tokens):
+        idx_cond = idx if idx.size(1) <= self.config.block_size else idx[:, -self.config.block_size:]
+        logits, _ = self(idx_cond)
+        logits = logits[:, -1, :] / temperature
+        if top_k is not None:
+            v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
+            logits[logits < v[:, [-1]]] = -float('Inf')
+        probs = F.softmax(logits, dim=-1)
+        idx_next = torch.multinomial(probs, num_samples=1)
+        idx = torch.cat((idx, idx_next), dim=1)
+    return idx
+```
+
+La **génération auto-régressive** : le modèle ne sait produire **qu'un token à la fois**.
+
+1. On tronque le contexte aux 128 derniers tokens (`block_size`) — le modèle n'a pas d'embedding de position au-delà.
+2. Passe avant → scores (logits) pour le prochain token.
+3. **Température** : on divise les logits par `T`.
+   - `T < 1` → distribution plus « pointue », texte plus sûr mais répétitif ;
+   - `T > 1` → plus plat, texte plus créatif mais plus incohérent.
+4. **Top‑k** (optionnel) : on ne garde que les `k` tokens les plus probables, les autres sont mis à `-inf` → évite de tirer des tokens absurdes de la « longue traîne ».
+5. **Échantillonnage** (`torch.multinomial`) : on **tire au sort** selon les probabilités (et non le plus probable systématiquement, ce qui serait le *greedy decoding*). D'où des résultats différents à chaque exécution.
+6. On ajoute le token tiré à la séquence et on recommence.
+
+Utilisation :
+```python
+model.load_state_dict(torch.load("best_model_params.pt", map_location=device))
+context = torch.tensor(enc.encode_ordinary("Once upon a time there was a pumpkin.")).unsqueeze(0)
+y = model.generate(context, 200)        # 200 nouveaux tokens
+print(enc.decode(y.squeeze().tolist()))
+```
+
+`unsqueeze(0)` ajoute la dimension batch (B = 1).
+
+**Ce qu'on observe** : la grammaire locale est plutôt correcte, le style « conte pour enfants » est acquis, des personnages apparaissent (Lily, Fluffy, le dragon)… mais la **cohérence à long terme** est faible (les personnages changent, la logique se perd). C'est attendu pour ~30 M de paramètres, 625 mises à jour et un contexte de 128 tokens.
+
+> 💡 En inférence, il est préférable d'appeler `model.eval()` avant `generate` pour désactiver le dropout. Le notebook ne le fait pas : le modèle rechargé est en mode `train()`, avec 10 % de dropout actif pendant la génération.
+
+---
+
+## 11. Points d'attention et pistes d'amélioration
+
+Le notebook fonctionne, mais quelques détails méritent d'être connus — ce sont d'excellents exercices :
+
+| Constat | Effet | Piste |
+|---|---|---|
+| `min_lr (5e-4) > learning_rate (1e-4)` | le LR **augmente** au lieu de décroître | p. ex. `learning_rate = 6e-4`, `min_lr = 6e-5` |
+| `scheduler.step()` appelé à **chaque micro-batch** (et avant le 1er `optimizer.step()`) | le planning avance 32× plus vite que les mises à jour réelles ; le warmup ne couvre que ~31 vraies mises à jour ; avertissement PyTorch dans les logs | appeler `scheduler.step()` dans le bloc `if` de mise à jour, et exprimer `warmup_steps`/`max_iters` en nombre de mises à jour |
+| Pas de `model.eval()` avant la génération | dropout actif pendant l'inférence | ajouter `model.eval()` |
+| Pas de token `<|endoftext|>` entre les histoires | le modèle enchaîne parfois deux histoires | `enc.encode_ordinary(text) + [enc.eot_token]` |
+| `torch.cuda.amp.GradScaler` | API dépréciée (warning) | `torch.amp.GradScaler('cuda', …)` |
+| Dans `CausalSelfAttention`, le masque s'appelle `self.bias` | confusion avec les biais des couches | le renommer `mask` (hérité de nanoGPT) |
+| Le *weight decay* s'applique à tous les paramètres | les LayerNorm et biais sont aussi « rétrécis » | ne décayer que les matrices 2D (comme `configure_optimizers` de nanoGPT) |
+| 20 000 itérations ≈ 82 M tokens | sous-entraîné (perte encore en baisse) | plus d'itérations, ou `torch.compile(model)` pour accélérer |
+
+**Ce qui a changé dans les LLM modernes** (Llama, Mistral, Qwen…) par rapport à cette architecture GPT‑2 de 2019 — utile pour de futurs notebooks :
+
+| GPT‑2 (ce notebook) | Architectures récentes |
+|---|---|
+| `LayerNorm` | `RMSNorm` (plus simple : pas de centrage ni de biais) |
+| Embeddings de position appris (`wpe`) | **RoPE** (rotation des q/k selon la position), qui extrapole mieux |
+| MLP + GELU | **SwiGLU** (MLP à porte) |
+| Attention multi-têtes classique | **GQA** (*Grouped-Query Attention*) : les têtes partagent k/v → cache plus petit en inférence |
+| Biais partout | pas de biais |
+| Pas de cache | **KV-cache** en génération (on ne recalcule pas les k/v des tokens déjà vus) |
+
+---
+
+## 12. Glossaire
+
+| Terme | Définition |
+|---|---|
+| **Token** | unité de texte (mot, sous-mot, caractère) manipulée par le modèle, représentée par un entier. |
+| **Embedding** | vecteur de nombres appris représentant un token (ou une position). |
+| **Logits** | scores bruts (non normalisés) en sortie du modèle, un par token du vocabulaire ; le softmax les transforme en probabilités. |
+| **Block size / fenêtre de contexte** | nombre maximal de tokens que le modèle peut voir à la fois. |
+| **Attention causale** | attention où chaque token ne voit que les tokens précédents (masque triangulaire). |
+| **Tête d'attention** | sous-espace dans lequel une attention indépendante est calculée ; plusieurs têtes = plusieurs « points de vue ». |
+| **Flux résiduel** | le vecteur de chaque token qui traverse le réseau et auquel chaque sous-couche ajoute sa contribution. |
+| **Pré-entraînement** | apprentissage auto-supervisé sur un grand corpus brut (prédire le token suivant). |
+| **Entropie croisée** | perte mesurant `-log(probabilité du bon token)`. |
+| **Perplexité** | `exp(perte)` ; nombre « effectif » de choix entre lesquels le modèle hésite. |
+| **Accumulation de gradient** | sommer les gradients de plusieurs micro-batchs avant de mettre à jour les poids, pour simuler un gros batch. |
+| **Warmup** | phase initiale où le learning rate augmente progressivement. |
+| **Weight tying** | partage de la même matrice pour l'embedding d'entrée et la projection de sortie. |
+| **Précision mixte** | calculs en 16 bits quand c'est possible, pour aller plus vite et économiser la mémoire. |
+| **Auto-régressif** | qui génère un élément à la fois en se conditionnant sur les éléments déjà générés. |
+
+---
+
+## 13. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
+
+Ce notebook est la **brique de référence** du dépôt : la plupart des autres exemples réutiliseront exactement les mêmes composants (`LayerNorm`, attention, `MLP`, `Block`) en changeant seulement quelques lignes.
+
+| Famille | Exemple | Ce qui change par rapport à ce notebook |
+|---|---|---|
+| **Décodeur (ce notebook)** | GPT | masque **causal** ; objectif « token suivant » ; génération |
+| **Encodeur** | BERT, RoBERTa | **pas de masque causal** (chaque token voit toute la phrase) ; objectif *Masked Language Modeling* (deviner des tokens masqués) ; sert à la classification, NER, embeddings — pas à la génération |
+| **Encodeur‑décodeur** | T5, BART, Transformer original | un encodeur bidirectionnel + un décodeur causal reliés par de la *cross-attention* ; traduction, résumé |
+| **Fine-tuning** | SFT, LoRA | on part de poids pré-entraînés (comme `best_model_params.pt`) et on continue l'entraînement sur des données ciblées, souvent avec un LR plus faible ; la perte n'est souvent calculée que sur la réponse (`ignore_index=-1` sert à ça !) |
+| **Décision / RL** | Decision Transformer | la séquence n'est plus du texte mais des triplets (retour, état, action) ; même architecture causale, autre tokenisation |
+
+**En une phrase** : passer de GPT à BERT, c'est essentiellement **retirer le masque causal** (`is_causal=False`) et **changer la façon de construire `y`** (tokens masqués au lieu du décalage d'un cran). Le reste — embeddings, blocs, LayerNorm, MLP, boucle d'entraînement — est le même.
+
+---
+
+### Références
+
+- A. Karpathy, [nanoGPT](https://github.com/karpathy/nanoGPT) et la vidéo *Let's build GPT: from scratch, in code, spelled out*.
+- Vaswani et al., 2017, *Attention Is All You Need*.
+- Radford et al., 2019, *Language Models are Unsupervised Multitask Learners* (GPT‑2).
+- Eldan & Li, 2023, *TinyStories: How Small Can Language Models Be and Still Speak Coherent English?*
+- Loshchilov & Hutter, 2019, *Decoupled Weight Decay Regularization* (AdamW).
