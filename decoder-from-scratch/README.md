@@ -1,7 +1,17 @@
 # Pré-entraîner un petit modèle de langage (SLM) *from scratch* — guide pas à pas
 
-> Document d'accompagnement du notebook [`gpt2-pytorch.ipynb`](./gpt2-pytorch.ipynb).
-> Objectif : comprendre **chaque ligne** d'un pré-entraînement de type GPT‑2, des données brutes jusqu'à la génération de texte, avec un modèle assez petit (~30 M de paramètres) pour tourner sur un seul GPU (Colab).
+> Objectif : comprendre **chaque ligne** d'un pré-entraînement de type GPT‑2, des données brutes jusqu'à la génération de texte, puis **regarder à l'intérieur du modèle** pendant l'inférence.
+
+## Les notebooks de ce dossier
+
+| Notebook | Contenu | Matériel |
+|---|---|---|
+| [`00-gpt2-tinystories-en.ipynb`](./00-gpt2-tinystories-en.ipynb) | Version d'origine, conservée telle quelle avec ses résultats : anglais, TinyStories, tokenizer GPT‑2, ~30 M de paramètres. | GPU |
+| [`01-gpt2-lecarnet.ipynb`](./01-gpt2-lecarnet.ipynb) | **Notebook de référence du dépôt** : même architecture, en français (LeCarnet), tokenizer BPE entraîné sur le corpus, corrections du §11, et une section complète d'inspection (probabilités du prochain token, hidden states, logit lens, attention, espace latent). | CPU (par défaut) ou GPU |
+| `02-llama-lecarnet.ipynb` *(à venir)* | Architecture dense moderne de type Llama : RMSNorm, RoPE, SwiGLU, GQA, KV-cache. | CPU / GPU |
+| `03-nanochat-cpu-fr.ipynb` *(à venir)* | nanochat de Karpathy, entraînement d'un *base model* français sur CPU. | CPU |
+
+Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **identique** dans le notebook 01). La [section 12](#12-le-notebook-01--en-français-corrigé-et-instrumenté) décrit ce qui change dans le notebook 01 et explique les outils d'inspection.
 
 ---
 
@@ -24,8 +34,13 @@
 9. [Lire les courbes de perte](#9-lire-les-courbes-de-perte)
 10. [Générer du texte (inférence)](#10-générer-du-texte-inférence)
 11. [Points d'attention et pistes d'amélioration](#11-points-dattention-et-pistes-damélioration)
-12. [Glossaire](#12-glossaire)
-13. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#13-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
+12. [Le notebook 01 : en français, corrigé et instrumenté](#12-le-notebook-01--en-français-corrigé-et-instrumenté)
+    - 12.1 [Données et tokenizer](#121-données-et-tokenizer)
+    - 12.2 [Profils CPU / GPU](#122-profils-cpu--gpu)
+    - 12.3 [Corrections apportées](#123-corrections-apportées)
+    - 12.4 [Regarder dans le modèle : hidden states et espace latent](#124-regarder-dans-le-modèle--hidden-states-et-espace-latent)
+13. [Glossaire](#13-glossaire)
+14. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#14-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
 
 ---
 
@@ -665,7 +680,7 @@ print(enc.decode(y.squeeze().tolist()))
 
 ## 11. Points d'attention et pistes d'amélioration
 
-Le notebook fonctionne, mais quelques détails méritent d'être connus — ce sont d'excellents exercices :
+Le notebook 00 fonctionne, mais quelques détails méritent d'être connus — ce sont d'excellents exercices. **Ils sont tous corrigés dans le notebook 01** (voir §12.3).
 
 | Constat | Effet | Piste |
 |---|---|---|
@@ -691,7 +706,91 @@ Le notebook fonctionne, mais quelques détails méritent d'être connus — ce s
 
 ---
 
-## 12. Glossaire
+## 12. Le notebook 01 : en français, corrigé et instrumenté
+
+Le notebook [`01-gpt2-lecarnet.ipynb`](./01-gpt2-lecarnet.ipynb) garde **exactement la même architecture** (sections 4 et 5) et la même logique d'entraînement. Il change les données, le tokenizer et les hyperparamètres, corrige les points du §11, et ajoute une étape 10 pour observer le modèle de l'intérieur.
+
+### 12.1 Données et tokenizer
+
+- **Corpus** : [LeCarnet](https://huggingface.co/datasets/MaxLSB/LeCarnet), 2 M d'histoires pour enfants **générées nativement en français** (par Mistral Large) selon la méthode de TinyStories, plus 20 000 histoires de validation. Alternative : la partie `fra` de `CausalNLP/multilingual_tinystories_data_2` (TinyStories traduit).
+- **Tokenizer** : au lieu de réutiliser celui de GPT‑2, appris sur un corpus anglais, on entraîne un **BPE au niveau des octets** (même algorithme que GPT‑2) sur LeCarnet avec la bibliothèque `tokenizers`, avec un vocabulaire de **8 192** tokens. Deux bénéfices :
+  1. les mots français sont découpés en moins de morceaux, donc la fenêtre de contexte contient plus de texte ;
+  2. la table d'embedding passe de 50 257 × C à 8 192 × C : les paramètres vont aux blocs Transformer plutôt qu'à des tokens anglais inutiles.
+- Un token spécial **`<|endoftext|>`** est ajouté à la fin de chaque histoire. Le modèle apprend où une histoire se termine, et `generate` s'arrête quand il le produit.
+
+### 12.2 Profils CPU / GPU
+
+Tous les hyperparamètres sont regroupés dans un dictionnaire `PROFILES` et le profil est choisi automatiquement selon le matériel :
+
+| | `cpu` | `gpu` |
+|---|---|---|
+| Données | 100 000 histoires (un seul fichier parquet téléchargé) | 2 M d'histoires |
+| Architecture | 4 couches, 4 têtes, `n_embd` = 256, contexte 128 | 6 couches, 6 têtes, `n_embd` = 384, contexte 256 |
+| Paramètres | ≈ 5,3 M | ≈ 13,9 M |
+| Batch effectif | 32 × 128 = 4 096 tokens | 64 × 256 × 4 = 65 536 tokens |
+| Steps | 2 000 (≈ 8 M tokens) | 5 000 (≈ 330 M tokens) |
+| Durée indicative | 15‑30 min | 30‑60 min (T4) |
+
+Le profil CPU ne vise pas la qualité : il sert à **tout parcourir et tout inspecter** sans GPU. Les générations sont déjà en français correct localement, mais les histoires restent peu cohérentes.
+
+### 12.3 Corrections apportées
+
+| Point du §11 | Correction dans le notebook 01 |
+|---|---|
+| `min_lr` > `learning_rate` | `min_lr = learning_rate / 10` |
+| `scheduler.step()` à chaque micro-batch | le planning est une fonction `get_lr(step)` du **numéro de mise à jour**, tracée avant l'entraînement |
+| boucle `for epoch` sur les micro-batchs | boucle sur les *steps* (mises à jour), avec une boucle interne d'accumulation de gradient |
+| pas de `model.eval()` en inférence | `model.eval()` après le rechargement du checkpoint |
+| pas de séparateur entre histoires | `<|endoftext|>` en fin d'histoire |
+| `torch.cuda.amp.GradScaler` déprécié | `torch.amp.GradScaler(device_type)` |
+| écrêtage de gradients encore multipliés par le facteur du `GradScaler` (fp16) | `scaler.unscale_(optimizer)` avant `clip_grad_norm_` |
+| masque nommé `bias` | renommé `mask` (et non sauvegardé dans le `state_dict`) |
+| weight decay sur tous les paramètres | deux groupes : matrices avec decay, biais et LayerNorm sans |
+| seuls les poids sont sauvegardés | le checkpoint contient poids **+ configuration + chemin du tokenizer**, pour le recharger dans les notebooks suivants |
+
+On vérifie aussi, avant l'entraînement, que la perte du modèle non entraîné vaut bien ≈ ln(vocab_size) (§6).
+
+### 12.4 Regarder dans le modèle : hidden states et espace latent
+
+Pendant l'inférence, un modèle de langage transforme une suite de tokens en une distribution de probabilités. Entre les deux, tout est observable :
+
+```
+ tokens ─► wte+wpe ─► h₀ ─► Block 1 ─► h₁ ─► … ─► h_L ─► ln_f ─► lm_head ─► logits ─► softmax ─► probabilités
+             │         └──────────── hidden states ───────────┘                          │
+     espace latent                cartes d'attention                       distribution du prochain token
+```
+
+**Vocabulaire :**
+- **Logits** : le vecteur de sortie, un score par token du vocabulaire (forme `(B, 1, V)` en inférence, puisque seule la dernière position est calculée). Le softmax le transforme en probabilités qui somment à 1.
+- **Hidden state** (état caché) : le vecteur de dimension `n_embd` qui représente un token à une couche donnée. $h_0$ = embedding de token + embedding de position ; $h_l$ = sortie du bloc *l*. C'est le **flux résiduel** du §4.4 : chaque bloc y lit, puis y **ajoute** sa contribution.
+- **Espace latent** : l'espace vectoriel (ici à 256 ou 384 dimensions) où vivent ces représentations. On ne l'a jamais défini explicitement : il émerge de l'entraînement, et des tokens ou contextes proches en sens y occupent des positions proches.
+
+**Les outils de l'étape 10 du notebook :**
+
+| § notebook | Outil | Ce qu'on apprend |
+|---|---|---|
+| 10.1 | `next_token_table` : top‑k des probabilités, logits, proba cumulée, **entropie** ; effet de la **température** ; distribution complète en log‑log | le modèle ne prédit pas *un* mot mais une distribution ; l'entropie (en bits) mesure son hésitation ; la « longue traîne » montre pourquoi on utilise top‑k |
+| 10.2 | `generate_verbose` : `generate` pas à pas | à chaque étape, le token tiré, sa probabilité, son rang et les alternatives : le modèle ne choisit pas toujours le plus probable (échantillonnage) |
+| 10.3 | `get_hidden_states` (via des **hooks** PyTorch) | forme `(n_layer+1, T, n_embd)` ; la norme du flux résiduel grandit couche après couche ; certaines couches transforment plus que d'autres |
+| 10.4 | **Logit lens** : appliquer `ln_f` + `lm_head` à chaque hidden state | la prédiction se construit progressivement : les premières couches « recopient » le token courant, les suivantes prédisent le suivant |
+| 10.5 | **Cartes d'attention** (drapeau `save_attn`) | le triangle causal ; des têtes « token précédent », des têtes qui se concentrent sur le premier token (*attention sink*), des liens entre un pronom et son référent |
+| 10.6 | Voisins cosinus et **PCA** des embeddings `wte` | l'espace latent des tokens : animaux, couleurs, prénoms, lieux forment des groupes (d'autant plus nets que l'entraînement est long) |
+| 10.7 | Même mot (« glace ») dans plusieurs contextes | les embeddings sont **statiques**, les hidden states deviennent **contextuels** couche après couche |
+
+**Les hooks en deux lignes.** Un *forward hook* est une fonction que PyTorch appelle automatiquement à la sortie d'un module. Il permet d'espionner n'importe quelle couche de n'importe quel modèle (y compris ceux de Hugging Face) sans toucher à son code :
+
+```python
+handle = model.transformer.h[2].register_forward_hook(lambda module, inp, out: saved.append(out))
+model(idx); handle.remove()   # toujours retirer le hook après usage
+```
+
+Pour l'attention, c'est un peu différent : la version optimisée (`scaled_dot_product_attention`) ne renvoie pas les poids d'attention. Le drapeau `save_attn` force donc le calcul explicite du §4.2, qui conserve la matrice `softmax(QKᵀ/√d)`.
+
+> Ces outils serviront dans tous les notebooks suivants : comparer les hidden states d'un modèle GPT‑2 et d'un modèle Llama, ceux d'un encodeur bidirectionnel, ou ceux d'un modèle avant et après fine-tuning.
+
+---
+
+## 13. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -710,20 +809,27 @@ Le notebook fonctionne, mais quelques détails méritent d'être connus — ce s
 | **Weight tying** | partage de la même matrice pour l'embedding d'entrée et la projection de sortie. |
 | **Précision mixte** | calculs en 16 bits quand c'est possible, pour aller plus vite et économiser la mémoire. |
 | **Auto-régressif** | qui génère un élément à la fois en se conditionnant sur les éléments déjà générés. |
+| **Hidden state** | vecteur de dimension `n_embd` représentant un token à une couche donnée du modèle. |
+| **Espace latent** | espace vectoriel appris dans lequel vivent embeddings et hidden states ; la proximité y a un sens. |
+| **Entropie** | mesure (en bits) de l'incertitude d'une distribution ; 2^entropie ≈ nombre de choix équiprobables. |
+| **Température** | diviseur des logits avant le softmax : < 1 rend la distribution plus pointue, > 1 plus plate. |
+| **Hook** | fonction attachée à un module PyTorch, appelée automatiquement lors de la passe avant, pour en lire les sorties. |
+| **Logit lens** | technique qui applique la tête de sortie aux hidden states intermédiaires pour voir la prédiction se former. |
+| **Tokenizer BPE** | tokenizer construit en fusionnant itérativement les paires de symboles les plus fréquentes d'un corpus. |
 
 ---
 
-## 13. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
+## 14. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
 
 Ce notebook est la **brique de référence** du dépôt : la plupart des autres exemples réutiliseront exactement les mêmes composants (`LayerNorm`, attention, `MLP`, `Block`) en changeant seulement quelques lignes.
 
-| Famille | Exemple | Ce qui change par rapport à ce notebook |
-|---|---|---|
-| **Décodeur (ce notebook)** | GPT | masque **causal** ; objectif « token suivant » ; génération |
-| **Encodeur** | BERT, RoBERTa | **pas de masque causal** (chaque token voit toute la phrase) ; objectif *Masked Language Modeling* (deviner des tokens masqués) ; sert à la classification, NER, embeddings — pas à la génération |
-| **Encodeur‑décodeur** | T5, BART, Transformer original | un encodeur bidirectionnel + un décodeur causal reliés par de la *cross-attention* ; traduction, résumé |
-| **Fine-tuning** | SFT, LoRA | on part de poids pré-entraînés (comme `best_model_params.pt`) et on continue l'entraînement sur des données ciblées, souvent avec un LR plus faible ; la perte n'est souvent calculée que sur la réponse (`ignore_index=-1` sert à ça !) |
-| **Décision / RL** | Decision Transformer | la séquence n'est plus du texte mais des triplets (retour, état, action) ; même architecture causale, autre tokenisation |
+| Famille | Exemple | Dossier | Ce qui change par rapport à ce notebook |
+|---|---|---|---|
+| **Décodeur (ce notebook)** | GPT, Llama | `decoder-from-scratch/` | masque **causal** ; objectif « token suivant » ; génération |
+| **Encodeur** | BERT, RoBERTa | `encoder-from-scratch/` | **pas de masque causal** (chaque token voit toute la phrase) ; objectif *Masked Language Modeling* (deviner des tokens masqués) ; sert à la classification, NER, embeddings — pas à la génération |
+| **Encodeur‑décodeur** | T5, BART, Transformer original | — | un encodeur bidirectionnel + un décodeur causal reliés par de la *cross-attention* ; traduction, résumé |
+| **Fine-tuning** | SFT, LoRA | `decoder-finetuning/` | on part de poids pré-entraînés (comme le checkpoint du notebook 01) et on continue l'entraînement sur des données ciblées, souvent avec un LR plus faible ; la perte n'est souvent calculée que sur la réponse (`ignore_index=-1` sert à ça !) |
+| **Décision / RL** | Decision Transformer | `systemone-models/` | la séquence n'est plus du texte mais des triplets (retour, état, action) ; même architecture causale, autre tokenisation |
 
 **En une phrase** : passer de GPT à BERT, c'est essentiellement **retirer le masque causal** (`is_causal=False`) et **changer la façon de construire `y`** (tokens masqués au lieu du décalage d'un cran). Le reste — embeddings, blocs, LayerNorm, MLP, boucle d'entraînement — est le même.
 
@@ -736,3 +842,5 @@ Ce notebook est la **brique de référence** du dépôt : la plupart des autres 
 - Radford et al., 2019, *Language Models are Unsupervised Multitask Learners* (GPT‑2).
 - Eldan & Li, 2023, *TinyStories: How Small Can Language Models Be and Still Speak Coherent English?*
 - Loshchilov & Hutter, 2019, *Decoupled Weight Decay Regularization* (AdamW).
+- MaxLSB, *LeCarnet* : [jeu de données](https://huggingface.co/datasets/MaxLSB/LeCarnet) d'histoires courtes en français.
+- nostalgebraist, 2020, *interpreting GPT: the logit lens*.
