@@ -146,3 +146,51 @@ La comparaison entre les deux règles explicites isole l’effet de la marge. El
 Avec des frais doublés à décisions identiques, le capital final du MLP tombe à 91,17 USD. La performance dépend fortement des coûts et la baisse maximale dépasse 80 %. Ces chiffres portent sur les mêmes périodes déjà explorées. Ils ne valident pas une stratégie en conditions réelles.
 
 Pour examiner les désaccords, modifiez le numéro de pas dans `explain` à l’étape 12. Le journal local `btc-usd-4h-decisions-v2-42.csv` conserve les 15 157 observations, positions, scores, abstentions et capitaux.
+
+## JEPA et Markov · séparer l’amplitude de la direction
+
+[Ouvrir le notebook hybride](jepa-markov-bitcoin-4h.ipynb)
+
+Le JEPA résume les huit dernières bougies. Sa sonde d’amplitude produit quatre probabilités. La chaîne de Markov estime comment répartir chaque masse non stable entre hausse et baisse. Le résultat est une distribution sur les sept classes du [notebook de rendements](../decoder-from-scratch/gpt2-bitcoin-returns-4h.ipynb).
+
+### Deux manières de partager la masse
+
+Imaginons que la sonde attribue 15 % à un mouvement fort. Dans des situations similaires, Markov estime que 55 % des mouvements non stables sont des hausses et que cette proportion atteint 60 % parmi les mouvements forts.
+
+- La fusion simple attribue 15 % × 55 % = 8,25 % à la forte hausse.
+- La fusion conditionnelle lui attribue 15 % × 60 % = 9 %.
+
+Les autres amplitudes sont calculées en parallèle. Aucune variante ne connaît l’amplitude future. L’ordre 1 utilise le dernier token. Les ordres 2 et 3 utilisent les deux et trois derniers tokens. Aux ordres supérieurs, un contexte peu fréquent emprunte de l’information à son suffixe, avec un poids de 20 observations fictives.
+
+### Prévoir le mouvement de 08 h à 12 h
+
+Dans le premier parcours, la dernière observation est celle de 08 h. Dans le second, elle est celle de 04 h, pour laisser quatre heures avant l’exécution simulée à 08 h. Les sondes et les transitions sont réajustées pour cette cible décalée. La sélection des sondes diffère également car les 180 jours précédant le test sont réservés au réseau de décision dans le second parcours.
+
+| Modèle | Perte à 08 h | Classe exacte à 08 h | Perte à 04 h | Classe exacte à 04 h |
+| --- | ---: | ---: | ---: | ---: |
+| JEPA | 1,81418 | 23,72 % | 1,83046 | 21,80 % |
+| Markov 1 | 1,86641 | 22,43 % | 1,88294 | 19,82 % |
+| Simple 1 | 1,81257 | 24,50 % | 1,83064 | 21,73 % |
+| Conditionnel 1 | 1,81116 | 24,46 % | 1,83072 | 22,11 % |
+| Conditionnel 2 | 1,81444 | 24,05 % | 1,83641 | 21,77 % |
+| Conditionnel 3 | 1,82960 | 23,80 % | 1,85098 | 21,78 % |
+
+Résultats CPU sur 15 157 échéances de 2020 au 1er décembre 2026, graine 42. Sur les 13 213 mouvements hors stabilité, le taux de direction correcte du Markov simple d’ordre 1 passe de 54,64 % à 51,40 % avec le décalage. Le classement dépend donc de l’information disponible au moment de la décision.
+
+### Ajouter les probabilités à la politique V2
+
+Le réseau de valeurs garde les 12 statistiques de la mémoire, la position actuelle et la marge d’abstention. Une projection supplémentaire de sept probabilités, initialisée à zéro, rejoint la couche cachée. Donner sept zéros reproduit exactement les 15 157 positions de la V2. Les autres variantes utilisent exclusivement les probabilités différées. Les résultats incluent la liquidation finale et des frais de 0,10 % par conversion.
+
+| Information ajoutée | Conversions | Capital brut USD | Capital net USD | Recul maximal |
+| --- | ---: | ---: | ---: | ---: |
+| Aucune (V2) | 700 | 370,23 | 183,78 | −80,37 % |
+| JEPA | 1 284 | 437,54 | 121,09 | −70,28 % |
+| Simple 1 | 1 360 | 372,69 | 95,59 | −78,87 % |
+| Conditionnel 1 | 1 388 | 704,14 | 175,61 | −68,90 % |
+| Conditionnel 2 | 1 556 | 1 682,80 | 354,76 | −66,24 % |
+| Conditionnel 3 | 1 980 | 938,51 | 129,45 | −71,84 % |
+| Achat et conservation | 2 | 833,10 | 831,43 | −77,07 % |
+
+L’ordre 2 conditionnel obtient le meilleur capital net des politiques apprises sur cet historique, malgré une moins bonne perte log que l’ordre 1. Il a perdu 39,04 % en 2022 et 20,12 % en 2025. En doublant les frais sans modifier les décisions, 100 USD deviennent 74,67 USD. Plusieurs variantes ont été comparées sur les mêmes périodes avec une seule graine. Il faut donc considérer ce classement comme exploratoire.
+
+Les fichiers locaux `btc-usd-4h-hybrides-42.csv` et `btc-usd-4h-politiques-42.csv` permettent de vérifier séparément les scores et les portefeuilles.

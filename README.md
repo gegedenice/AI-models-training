@@ -22,6 +22,8 @@ Que se passe-t-il entre « Once upon a » et le choix du mot suivant ? Ce dépô
 
 [Décision V2](systemone-models/jepa-bitcoin-decision-v2-4h.ipynb) · Comparer une règle avec abstention et un réseau qui apprend la valeur des actions à plusieurs horizons.
 
+[JEPA et Markov](systemone-models/jepa-markov-bitcoin-4h.ipynb) · Combiner amplitude et direction, puis mesurer l’effet du délai sur les prévisions et les décisions.
+
 ## Une première séance en trois expériences
 
 1. **Construire une question à partir d’un texte.** Comparez les deux tranches de `get_batch`. Chaque cible est déjà présente un cran plus loin. Le masque causal empêche le modèle de la lire à l’avance.
