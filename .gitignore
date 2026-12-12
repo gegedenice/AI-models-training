@@ -1,0 +1,6 @@
+# artefacts produits par les notebooks
+*.bin
+*.pt
+data_lecarnet_*/
+tokenizer_lecarnet_*.json
+.ipynb_checkpoints/

@@ -1,0 +1,23 @@
+# AI models training — des modèles *from scratch*, pas à pas
+
+Des notebooks **très pédagogiques** pour comprendre comment on construit, entraîne et inspecte les grandes familles de modèles neuronaux, en partant d'une même brique de référence : un petit GPT‑2 écrit entièrement en PyTorch.
+
+Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne par ligne. Les notebooks sont prévus pour tourner **sur CPU** (profil par défaut), avec un profil GPU (Colab) en option.
+
+## Parcours
+
+| Dossier | Notebook | Statut |
+|---|---|---|
+| [`decoder-from-scratch/`](./decoder-from-scratch/) | [`00-gpt2-tinystories-en`](./decoder-from-scratch/00-gpt2-tinystories-en.ipynb) — version d'origine (anglais, GPU) | ✅ |
+| | [`01-gpt2-lecarnet`](./decoder-from-scratch/01-gpt2-lecarnet.ipynb) — **notebook de référence** : GPT‑2 en français, tokenizer BPE maison, inspection des hidden states et de l'espace latent | ✅ |
+| | `02-llama-lecarnet` — architecture dense moderne (RMSNorm, RoPE, SwiGLU, GQA, KV-cache) | 🔜 |
+| | `03-nanochat-cpu-fr` — nanochat de Karpathy, *base model* français sur CPU | 🔜 |
+| [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
+| [`decoder-finetuning/`](./decoder-finetuning/) | `01-sft-instruct` — fine-tuning supervisé (SFT) à partir du checkpoint du notebook 01 | 🔜 |
+| [`systemone-models/`](./systemone-models/) | `01-decision-transformer` — modèles de décision | 🔜 |
+
+## Par où commencer ?
+
+1. Lire le guide [`decoder-from-scratch/README.md`](./decoder-from-scratch/README.md).
+2. Exécuter [`01-gpt2-lecarnet.ipynb`](./decoder-from-scratch/01-gpt2-lecarnet.ipynb) sur CPU (environ 30 minutes au total).
+3. Les notebooks suivants réutilisent ses composants (`LayerNorm`, `CausalSelfAttention`, `MLP`, `Block`), son tokenizer et son checkpoint.
