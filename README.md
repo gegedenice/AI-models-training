@@ -1,0 +1,37 @@
+# AI Models Training · comprendre un modèle en le construisant
+
+Que se passe-t-il entre « Once upon a » et le choix du mot suivant ? Ce dépôt propose de répondre en suivant les tenseurs dans des modèles PyTorch assez petits pour être manipulés sur CPU.
+
+**Commencer par le [parcours GPT-2](decoder-from-scratch/README.md)** ou ouvrir directement le [notebook de référence](decoder-from-scratch/gpt2-pytorch-en.ipynb). Les explications sont en français. Le suffixe `-en` indique que les textes utilisés pour apprendre sont en anglais.
+
+## Une première séance en trois expériences
+
+1. **Construire une question à partir d’un texte.** Comparez les deux tranches de `get_batch`. Chaque cible est déjà présente un cran plus loin. Le masque causal empêche le modèle de la lire à l’avance.
+2. **Ouvrir un bloc.** L’attention combine des informations venues de plusieurs positions. Le MLP travaille ensuite sur chaque position séparément. Suivez le même token dans deux phrases et mesurez quand ses vecteurs commencent à différer.
+3. **Regarder une décision.** Comparez la distribution brute et la distribution utilisée pour le tirage. Un candidat très probable après filtrage peut avoir une probabilité initiale minuscule.
+
+[Le guide détaillé](decoder-from-scratch/gpt2-pytorch-en.md) se lit sans installer Python. Pour exécuter le notebook localement dans un environnement Python 3.11 ou 3.12, depuis la racine du dépôt, utilisez par exemple les commandes suivantes.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install jupyterlab "torch>=2.4" tiktoken pandas matplotlib
+jupyter lab decoder-from-scratch/gpt2-pytorch-en.ipynb
+```
+
+Sous Windows PowerShell, activez l’environnement avec `.venv\Scripts\Activate.ps1`. Dans Colab, ouvrez le notebook et utilisez la cellule d’installation si nécessaire. Le premier accès au vocabulaire GPT-2 requiert Internet. Le corpus intégré suffit pour le parcours CPU. Pour TinyStories, ajoutez `python -m pip install datasets`.
+
+## Progression du dépôt
+
+Le décodeur GPT-2 est la première réalisation. Les autres lignes décrivent les expériences prévues. Chaque nouveau notebook reprendra les mêmes questions sur les entrées, la représentation interne, la cible et la sortie.
+
+| Emplacement | Expérience | Question à étudier |
+| --- | --- | --- |
+| [decoder-from-scratch](decoder-from-scratch/) | GPT-2 en PyTorch, disponible | Comment un préfixe devient-il une distribution sur le vocabulaire ? |
+| `decoder-from-scratch` | Décodeur dense inspiré de LLaMA | Que changent RoPE, RMSNorm, SwiGLU, GQA et le cache KV ? |
+| `decoder-from-scratch` | nanochat sur CPU en français | Comment utiliser les scripts de Karpathy pour préentraîner la base sur un corpus français et séparer le SFT ? |
+| [encoder-from-scratch](encoder-from-scratch/README.md) | Encodeur bidirectionnel | Que gagne-t-on en laissant voir les deux côtés d’un mot masqué ? |
+| [finetuning](finetuning/README.md) | Adaptation supervisée | Quelles positions doivent contribuer à la perte pour apprendre à répondre à une instruction ? |
+| [systemone-models](systemone-models/README.md) | Modèles cognitifs de type System 1 | Comment utiliser une représentation latente pour prendre une décision rapide ? |
+
+Les notes communes commenceront avec [l’espace latent et les états cachés](concepts/latent-space.md). Le but est de pouvoir comparer les familles de modèles en gardant les mêmes repères.
