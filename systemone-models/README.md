@@ -2,7 +2,7 @@
 
 [Notebook JEPA Bitcoin sur quatre heures](jepa-bitcoin-4h.ipynb) · [États cachés](../concepts/latent-space.md) · [Expérience supervisée OHLCV](../decoder-from-scratch/gpt2-bitcoin-ohlcv-4h.ipynb)
 
-Deux bougies peuvent clôturer au même prix après des volumes et des oscillations très différents. Peut-on apprendre à anticiper ces différences avant de préciser ce que l’on voudra en faire ? Ce premier notebook étudie la prédiction de représentations. Le choix d’une action reste une étape ultérieure.
+Deux bougies peuvent clôturer au même prix après des volumes et des oscillations très différents. Peut-on apprendre à anticiper ces différences avant de préciser ce que l’on voudra en faire ? Ce premier notebook étudie la prédiction de représentations. Le [troisième notebook](jepa-bitcoin-decision-4h.ipynb) ajoute une règle de décision par analogie.
 
 ## Reproduire l’expérience
 
@@ -70,3 +70,44 @@ Les analogues sont choisis parmi les états de la tranche d’apprentissage, dan
 Dans la prédiction, les deux premiers axes résument une grande partie de la dispersion. La première composante présente une corrélation de rang de 0,842 avec la volatilité passée, contre −0,001 avec la tendance sur 32 heures. À l’étape 12, la coordonnée z5, sélectionnée sur la référence pour son association avec la volatilité, conserve une corrélation de −0,763 sur la période 2026. Pour le volume relatif, z28 atteint 0,817 sur cette même période.
 
 Ces associations concernent des informations observées avant la prédiction. Elles ne démontrent aucune capacité à anticiper le sens du prochain mouvement. Le nombre de groupes est un choix pédagogique. Leur numérotation suit la volatilité médiane de la référence et les frontières restent floues. La carte UMAP complète la PCA en privilégiant les voisinages locaux.
+
+## Décider par analogie avec une mémoire d’épisodes
+
+[Ouvrir le notebook de décision](jepa-bitcoin-decision-4h.ipynb)
+
+Le JEPA apprend une représentation. La mémoire lui associe des conséquences historiques. La politique convertit ces observations en une action simulée. Pour comprendre la différence entre ces trois rôles, partez de la cellule `explain` de l’étape 10 après avoir exécuté les définitions.
+
+### Que savait le modèle à cet instant ?
+
+Prenons une décision à 04 h UTC. L’encodeur lit les huit bougies qui viennent de se terminer. Son prédicteur anticipe la représentation de la bougie qui se terminera à 08 h. On laisse passer ces quatre heures avant l’exécution simulée. Le résultat est le rendement entre 08 h et 12 h. La bougie de 08 h ne fait donc pas partie des informations utilisées à 04 h.
+
+Pour chaque année, le réseau réencode le passé avec les mêmes poids que le contexte examiné. On recherche 25 voisins par distance euclidienne sur les 32 coordonnées. Une séparation minimale de 52 bougies limite le recouvrement dû aux huit entrées, aux 42 bougies de référence du volume et aux deux pas entre observation et résultat. Les conséquences sont consultées après sélection. Un troisième modèle choisit simplement 25 épisodes espacés de 52 pas en remontant le temps, sans utiliser les vecteurs.
+
+### Pourquoi la position actuelle change-t-elle la décision ?
+
+Supposons que les 25 épisodes similaires aient rapporté en moyenne 0,06 % et qu’une conversion coûte 0,10 %. Pour un capital de 100 USD, voici les montants attendus à la prochaine échéance.
+
+| Départ | Choisir USD | Choisir BTC | Décision |
+| --- | ---: | ---: | --- |
+| USD | 100,00 | 99,96 | Garder les dollars |
+| BTC | 99,90 | 100,06 | Conserver le bitcoin |
+
+Le mouvement attendu est le même. Les frais changent le choix car ils s’appliquent seulement lors d’une conversion. La politique compare les deux valeurs à un pas. Elle ne modélise ni les futures sorties ni le risque de pertes extrêmes.
+
+### Résultats de la simulation CPU
+
+Le portefeuille démarre avec 100 USD et reste continu entre les sept périodes. Les 15 157 résultats vont du 1er janvier 2020 au 1er décembre 2026 à 00 h UTC. Les comptes incluent la liquidation finale. Les colonnes brute et nette utilisent les mêmes positions.
+
+| Règle | Temps en BTC | Conversions | Capital brut USD | Capital net USD | Recul maximal net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Voisins du contexte | 58,47 % | 4 846 | 411,33 | 3,23 | −96,98 % |
+| Voisins de la prédiction | 59,09 % | 4 510 | 779,54 | 8,55 | −97,19 % |
+| Mémoire chronologique | 54,33 % | 4 696 | 477,88 | 4,35 | −98,15 % |
+| Acheter et conserver | 100 % | 2 | 833,10 | 831,43 | −77,07 % |
+| Conserver les dollars | 0 % | 0 | 100,00 | 100,00 | 0 % |
+
+Avec 4 510 conversions, le facteur cumulé des frais vaut environ `0,999 ** 4510 = 0,01097`. Le capital final net représente donc environ 1,1 % du capital brut. Même avant frais, aucune règle à mémoire ne dépasse ici l’achat suivi de conservation. Cette dernière stratégie subit elle aussi un recul considérable.
+
+L’étape 12 garde les décisions fixes pour isoler l’effet comptable des frais. Modifier `fee` en amont et rejouer les étapes 9 à 12 constitue une autre expérience puisque la politique changera aussi ses décisions. Le journal local `btc-usd-4h-decisions-42.csv` conserve les horodatages, les estimations, les positions et les capitaux.
+
+Ces dates ont servi aux expériences précédentes. Les coûts sont hypothétiques et l’exécution à la clôture est idéalisée. Les observations voisines peuvent rester corrélées. Les résultats décrivent une simulation rétrospective avec une seule graine.

@@ -18,6 +18,8 @@ Que se passe-t-il entre « Once upon a » et le choix du mot suivant ? Ce dépô
 
 [Explorer les états JEPA](systemone-models/jepa-bitcoin-exploration.ipynb) · PCA, UMAP, trajectoires et recherche de situations historiques proches.
 
+[Décider par analogie](systemone-models/jepa-bitcoin-decision-4h.ipynb) · Comment les conséquences de situations passées et les frais influencent-ils une décision simulée ?
+
 ## Une première séance en trois expériences
 
 1. **Construire une question à partir d’un texte.** Comparez les deux tranches de `get_batch`. Chaque cible est déjà présente un cran plus loin. Le masque causal empêche le modèle de la lire à l’avance.
@@ -46,6 +48,6 @@ Le décodeur GPT-2 est la première réalisation. Le premier JEPA est également
 | `decoder-from-scratch` | nanochat sur CPU en français | Comment utiliser les scripts de Karpathy pour préentraîner la base sur un corpus français et séparer le SFT ? |
 | [encoder-from-scratch](encoder-from-scratch/README.md) | Encodeur bidirectionnel | Que gagne-t-on en laissant voir les deux côtés d’un mot masqué ? |
 | [finetuning](finetuning/README.md) | Adaptation supervisée | Quelles positions doivent contribuer à la perte pour apprendre à répondre à une instruction ? |
-| [systemone-models](systemone-models/README.md) | JEPA temporel disponible, décision à explorer | Comment utiliser une représentation latente pour prendre une décision rapide ? |
+| [systemone-models](systemone-models/README.md) | JEPA temporel et décision par analogie | Comment utiliser une représentation latente pour prendre une décision rapide ? |
 
 Les notes communes commenceront avec [l’espace latent et les états cachés](concepts/latent-space.md). Le but est de pouvoir comparer les familles de modèles en gardant les mêmes repères.
