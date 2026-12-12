@@ -111,3 +111,38 @@ Avec 4 510 conversions, le facteur cumulé des frais vaut environ `0,999 ** 4510
 L’étape 12 garde les décisions fixes pour isoler l’effet comptable des frais. Modifier `fee` en amont et rejouer les étapes 9 à 12 constitue une autre expérience puisque la politique changera aussi ses décisions. Le journal local `btc-usd-4h-decisions-42.csv` conserve les horodatages, les estimations, les positions et les capitaux.
 
 Ces dates ont servi aux expériences précédentes. Les coûts sont hypothétiques et l’exécution à la clôture est idéalisée. Les observations voisines peuvent rester corrélées. Les résultats décrivent une simulation rétrospective avec une seule graine.
+
+## Décision V2 · s’abstenir ou changer de position ?
+
+[Ouvrir le notebook V2](jepa-bitcoin-decision-v2-4h.ipynb)
+
+La V1 a montré que les frais pouvaient absorber presque tout le capital. Pour savoir si une décision mérite une conversion, la V2 examine le rendement des 25 analogues à 4, 12 et 24 heures après l’exécution simulée. La position reste réévaluée toutes les quatre heures. On ne cumule donc jamais trois fois le même rendement dans le portefeuille.
+
+### Deux façons de choisir
+
+**Règle explicite.** Une perte de 1 % compte comme −1,1 % dans le score. On moyenne les trois horizons pour chacun des 25 voisins. La dispersion de ces 25 valeurs sert à calculer une marge égale à leur écart-type divisé par cinq. Cette approximation ne constitue pas un intervalle de confiance garanti. On déduit du score de l’action qui change la position 10 points de base de frais et 5 de pénalité supplémentaire. Seuls les 10 points de frais sortent du portefeuille.
+
+**Réseau de valeurs.** Pour chaque horizon, on résume les analogues par la moyenne, l’écart-type, la fréquence des hausses et la moyenne des pertes comptées positivement avec zéro pour les gains. Ces 12 nombres et la position actuelle alimentent un MLP de 13 entrées, 16 neurones cachés et deux sorties. Les deux valeurs apprises représentent les utilités des choix USD et BTC. Le réseau apprend sur des résultats observés, sans recopier la règle explicite.
+
+Dans les deux cas, on garde la position si l’écart entre les valeurs reste dans la marge. Par exemple, avec une marge de 30 points de base, un avantage BTC de 20 points ne déclenche aucun achat. Si le portefeuille est déjà en BTC, il y reste. L’abstention ne protège donc pas d’une baisse du bitcoin.
+
+### Vérifier le calendrier
+
+Les encodeurs annuels sont ceux du JEPA. Les 180 jours précédant chaque année de test fournissent 1 080 intervalles. On retire les six derniers pour laisser passer le délai d’exécution et observer le rendement à 24 heures avant la première décision. Le MLP apprend donc sur 1 074 situations par année, présentées avec chacune des deux positions initiales. L’apprentissage est supervisé et les fenêtres se chevauchent.
+
+### Résultats sur CPU avec la graine 42
+
+| Politique | Conversions | Capital brut USD | Capital net USD | Recul maximal net |
+| --- | ---: | ---: | ---: | ---: |
+| V1 sur les prédictions JEPA | 4 510 | 779,54 | 8,55 | −97,19 % |
+| V2 explicite sans marge | 4 828 | 810,51 | 6,47 | −97,00 % |
+| V2 explicite | 1 134 | 284,06 | 91,34 | −82,77 % |
+| V2 avec MLP | 700 | 370,23 | 183,78 | −80,37 % |
+| Acheter et conserver | 2 | 833,10 | 831,43 | −77,07 % |
+| Conserver les dollars | 0 | 100,00 | 100,00 | 0 % |
+
+La comparaison entre les deux règles explicites isole l’effet de la marge. Elle fait baisser le capital brut mais réduit assez le nombre de conversions pour améliorer le capital net. La règle explicite s’abstient dans 58,73 % des cas et le MLP dans 55,08 %. Le MLP peut décider activement de garder la position, ce qui explique pourquoi il convertit moins souvent malgré un taux d’abstention inférieur.
+
+Avec des frais doublés à décisions identiques, le capital final du MLP tombe à 91,17 USD. La performance dépend fortement des coûts et la baisse maximale dépasse 80 %. Ces chiffres portent sur les mêmes périodes déjà explorées. Ils ne valident pas une stratégie en conditions réelles.
+
+Pour examiner les désaccords, modifiez le numéro de pas dans `explain` à l’étape 12. Le journal local `btc-usd-4h-decisions-v2-42.csv` conserve les 15 157 observations, positions, scores, abstentions et capitaux.
