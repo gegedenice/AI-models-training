@@ -4,6 +4,20 @@ Que se passe-t-il entre « Once upon a » et le choix du mot suivant ? Ce dépô
 
 **Commencer par le [parcours GPT-2](decoder-from-scratch/README.md)** ou ouvrir directement le [notebook de référence](decoder-from-scratch/gpt2-pytorch-en.ipynb). Les explications sont en français. Le suffixe `-en` indique que les textes utilisés pour apprendre sont en anglais.
 
+[Expérience Bitcoin](decoder-from-scratch/gpt2-bitcoin-4h.ipynb) · Avec seulement douze caractères, un GPT peut-il faire mieux que recopier la dernière clôture BTC/USD à quatre heures ?
+
+[Deuxième expérience Bitcoin](decoder-from-scratch/gpt2-bitcoin-deltas-4h.ipynb) · Prévoir la variation en dollars puis reconstruire la prochaine clôture.
+
+[Bitcoin par classes](decoder-from-scratch/gpt2-bitcoin-classes-4h.ipynb) · Un mouvement de quatre heures devient un token. Le contexte aide-t-il à prévoir la classe suivante ?
+
+[Bitcoin sur presque onze ans](decoder-from-scratch/gpt2-bitcoin-returns-4h.ipynb) · Quel est le bénéfice de disposer de plusieurs années de rendements pour anticiper les quatre prochaines heures ?
+
+[Bitcoin multivarié](decoder-from-scratch/gpt2-bitcoin-ohlcv-4h.ipynb) · Comment trois embeddings alimentent-ils deux têtes qui prédisent la direction et l’amplitude du prochain mouvement ?
+
+[JEPA temporel](systemone-models/jepa-bitcoin-4h.ipynb) · Peut-on apprendre à prévoir une représentation de la bougie suivante avant de définir une tâche de classification ?
+
+[Explorer les états JEPA](systemone-models/jepa-bitcoin-exploration.ipynb) · PCA, UMAP, trajectoires et recherche de situations historiques proches.
+
 ## Une première séance en trois expériences
 
 1. **Construire une question à partir d’un texte.** Comparez les deux tranches de `get_batch`. Chaque cible est déjà présente un cran plus loin. Le masque causal empêche le modèle de la lire à l’avance.
@@ -23,7 +37,7 @@ Sous Windows PowerShell, activez l’environnement avec `.venv\Scripts\Activate.
 
 ## Progression du dépôt
 
-Le décodeur GPT-2 est la première réalisation. Les autres lignes décrivent les expériences prévues. Chaque nouveau notebook reprendra les mêmes questions sur les entrées, la représentation interne, la cible et la sortie.
+Le décodeur GPT-2 est la première réalisation. Le premier JEPA est également disponible. Les autres familles restent à explorer. Chaque nouveau notebook reprendra les mêmes questions sur les entrées, la représentation interne, la cible et la sortie.
 
 | Emplacement | Expérience | Question à étudier |
 | --- | --- | --- |
@@ -32,6 +46,6 @@ Le décodeur GPT-2 est la première réalisation. Les autres lignes décrivent l
 | `decoder-from-scratch` | nanochat sur CPU en français | Comment utiliser les scripts de Karpathy pour préentraîner la base sur un corpus français et séparer le SFT ? |
 | [encoder-from-scratch](encoder-from-scratch/README.md) | Encodeur bidirectionnel | Que gagne-t-on en laissant voir les deux côtés d’un mot masqué ? |
 | [finetuning](finetuning/README.md) | Adaptation supervisée | Quelles positions doivent contribuer à la perte pour apprendre à répondre à une instruction ? |
-| [systemone-models](systemone-models/README.md) | Modèles cognitifs de type System 1 | Comment utiliser une représentation latente pour prendre une décision rapide ? |
+| [systemone-models](systemone-models/README.md) | JEPA temporel disponible, décision à explorer | Comment utiliser une représentation latente pour prendre une décision rapide ? |
 
 Les notes communes commenceront avec [l’espace latent et les états cachés](concepts/latent-space.md). Le but est de pouvoir comparer les familles de modèles en gardant les mêmes repères.

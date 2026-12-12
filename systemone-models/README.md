@@ -1,7 +1,72 @@
-# System 1 · décider à partir d’une représentation latente
+# System 1 · apprendre une représentation avant de décider
 
-Ce parcours explorera des modèles cognitifs capables de choisir rapidement une action à partir d’observations. Le point de départ est la distinction entre [état caché et distribution de sortie](../concepts/latent-space.md).
+[Notebook JEPA Bitcoin sur quatre heures](jepa-bitcoin-4h.ipynb) · [États cachés](../concepts/latent-space.md) · [Expérience supervisée OHLCV](../decoder-from-scratch/gpt2-bitcoin-ohlcv-4h.ipynb)
 
-Dans un exemple simple de navigation sur une grille, on pourrait encoder la scène courante en un vecteur, prédire la représentation de la scène suivante pour plusieurs déplacements, puis choisir un déplacement en fonction du but. Prédire une représentation permettrait d’étudier quelles informations sur la scène sont utiles à la décision.
+Deux bougies peuvent clôturer au même prix après des volumes et des oscillations très différents. Peut-on apprendre à anticiper ces différences avant de préciser ce que l’on voudra en faire ? Ce premier notebook étudie la prédiction de représentations. Le choix d’une action reste une étape ultérieure.
 
-Deux questions guideront les expériences. Le vecteur conserve-t-il les informations nécessaires pour atteindre le but ? La décision reste-t-elle correcte quand un détail sans importance, comme la couleur du fond, change ? Le choix précis de l’architecture reste ouvert.
+## Reproduire l’expérience
+
+Dans Jupyter ou Colab, exécutez les cellules dans l’ordre avec PyTorch 2.4 ou ultérieur, pandas, matplotlib et requests. Le notebook cherche le CSV OHLCV dans le dossier des décodeurs. En son absence, il télécharge 24 pages de données publiques Bitstamp sans clé. Le CPU est le choix par défaut.
+
+Le jeu de données comporte 23 923 clôtures BTC/USD du 1er janvier 2016 au 1er décembre 2026 à 00 h UTC. Sept entraînements indépendamment réinitialisés précèdent les sept tests annuels de 2020 à 2026. Pour chaque année, les 180 jours précédant le test sont réservés au choix des sondes. Les années partagent une partie de leur historique.
+
+Chaque exécution conserve les poids auto-supervisés dans `btc-usd-4h-jepa-ANNÉE-42.pt` et les scores par observation dans `btc-usd-4h-jepa-42.csv`. Les fichiers restent locaux. Pour explorer un checkpoint déjà calculé, rejouez les étapes 1 à 5 puis l’étape 10.
+
+## Suivre une prévision
+
+1. **Observer.** À 20 h, huit bougies terminées forment un tenseur de taille (1, 8, 3). Chaque ligne donne les classes du rendement, de l’étendue haut-bas rapportée à l’ouverture et du volume relatif. Ce dernier dépend aussi des sept jours précédents.
+2. **Résumer.** Les trois embeddings et la position alimentent deux blocs Transformer. L’encodeur renvoie le vecteur de 32 coordonnées à la dernière position.
+3. **Anticiper.** Un petit MLP transforme ce contexte en un vecteur de 32 coordonnées destiné à représenter la bougie de minuit.
+4. **Comparer.** Une fois la bougie disponible, l’encodeur cible la traite isolément. L’erreur quadratique mesure la distance entre sa représentation et celle anticipée à 20 h.
+5. **Apprendre.** Pendant le préentraînement, le gradient ajuste l’encodeur du contexte et le prédicteur. L’encodeur cible suit lentement les poids du premier par moyenne mobile exponentielle. Pendant le test, les trois réseaux restent figés.
+
+Cette adaptation pédagogique du principe JEPA (*Joint Embedding Predictive Architecture*) utilise une cible future unique. Le modèle apprend à partir des observations. Les étiquettes de direction et d’amplitude ne servent qu’ensuite pour évaluer ce que les vecteurs permettent de lire.
+
+## Vérifier que les représentations restent informatives
+
+Si tous les vecteurs étaient identiques, les prédire serait trivial. On encourage donc la dispersion des coordonnées de l’encodeur sur chaque lot. Deux contrôles complètent cette précaution.
+
+- La moyenne historique des vecteurs cibles est une prévision constante. Le JEPA réduit l’erreur quadratique de **11,2 % à 24,0 %** selon l’année, et dépasse aussi la copie de la dernière bougie sur les sept périodes.
+- Le rang effectif indique sur combien de directions la variation des vecteurs se répartit. Il est proche de 6 pour les cibles et de 2 pour les prédictions, malgré leurs 32 coordonnées. Les prédictions se concentrent donc sur peu de directions. L’expérience ne permet pas de leur attribuer un sens économique précis.
+
+## Que peut lire une couche linéaire ?
+
+On bloque les poids du réseau et on entraîne des classifieurs simples appelés sondes. Les références utilisent les fréquences d’apprentissage, les huit triplets de catégories directement ou les vecteurs du même encodeur avant tout apprentissage. Les pertes logarithmiques plus faibles indiquent de meilleures probabilités sur les classes observées.
+
+| Entrée de la sonde ou référence | Perte amplitude | Amplitude correcte | Perte direction | Direction correcte |
+| --- | ---: | ---: | ---: | ---: |
+| Fréquences historiques | 1,2919 | 38,62 % | 0,6928 | 51,54 % |
+| Indicateurs directs | 1,2188 | 42,98 % | 0,6964 | 53,09 % |
+| Encodeur aléatoire figé | 1,2239 | 42,90 % | 0,6895 | 53,77 % |
+| Contexte JEPA | 1,2147 | 43,42 % | 0,6909 | 53,92 % |
+| Prédiction JEPA | 1,2119 | 43,37 % | 0,6909 | 53,43 % |
+
+Les 15 157 prévisions servent à mesurer l’amplitude absolue du rendement entre clôtures. Les 13 213 mouvements d’au moins 0,10 % servent à mesurer la direction. On ne sait pas à l’avance lesquels auront cette amplitude.
+
+Pour l’amplitude, la sonde du vecteur prédit améliore la perte face à l’encodeur aléatoire sur sept périodes, et face aux indicateurs directs sur cinq. Pour la direction, le contexte obtient le meilleur taux de réponses exactes mais l’encodeur aléatoire reste meilleur en perte logarithmique. Le préentraînement n’apporte donc pas de gain clair sur le sens des mouvements.
+
+Ces résultats proviennent d’une seule graine. Les périodes ont déjà servi à explorer plusieurs architectures. La suite logique consiste à tester quelles informations persistent quand on retire le volume, puis à étudier une tâche de décision avec des actions et des objectifs explicites sur de nouvelles données.
+
+## Explorer les états du modèle
+
+[Ouvrir le tableau de bord JEPA](jepa-bitcoin-exploration.ipynb)
+
+Dans Jupyter, installez aussi `scikit-learn`, `ipywidgets` et `umap-learn` puis exécutez les cellules. Le notebook recharge le checkpoint 2026 ou le crée si nécessaire. Pour un parcours rapide, choisissez `use_umap = False`. La PCA et toutes les mesures restent disponibles. Pour explorer une autre année entre 2020 et 2026, modifiez `year` et relancez le notebook.
+
+### Une première manipulation
+
+À l’étape 11, sélectionnez **Prédiction**, puis **PCA**. Déplacez le curseur UTC de quatre heures en quatre heures. L’étoile indique la clôture choisie, le trait noir suit les observations précédentes et les cercles rouges désignent les analogues historiques. Changez la couleur pour passer de la volatilité au volume, à la tendance ou au groupe. Passez ensuite à **Contexte** pour voir ce que la transformation du prédicteur conserve.
+
+Les analogues sont choisis parmi les états de la tranche d’apprentissage, dans les 32 coordonnées originales. Ils sont espacés de 50 bougies au minimum. La colonne « Suite 4 h » décrit ce qui leur est arrivé ensuite. Elle ne sert jamais à les sélectionner. Le résultat de la date examinée reste caché. Si les widgets ne sont pas disponibles, exécutez par exemple `explore(space='Contexte', color='Groupe', step=0)`.
+
+### Résultats avec le checkpoint 2026
+
+| Mesure sur les 20 829 états historiques | Contexte | Prédiction |
+| --- | ---: | ---: |
+| Variance conservée par les deux premiers axes PCA | 54,2 % | 90,8 % |
+| Rang effectif | 8,07 | 2,28 |
+| Silhouette des cinq groupes | 0,189 | 0,323 |
+
+Dans la prédiction, les deux premiers axes résument une grande partie de la dispersion. La première composante présente une corrélation de rang de 0,842 avec la volatilité passée, contre −0,001 avec la tendance sur 32 heures. À l’étape 12, la coordonnée z5, sélectionnée sur la référence pour son association avec la volatilité, conserve une corrélation de −0,763 sur la période 2026. Pour le volume relatif, z28 atteint 0,817 sur cette même période.
+
+Ces associations concernent des informations observées avant la prédiction. Elles ne démontrent aucune capacité à anticiper le sens du prochain mouvement. Le nombre de groupes est un choix pédagogique. Leur numérotation suit la volatilité médiane de la référence et les frontières restent floues. La carte UMAP complète la PCA en privilégiant les voisinages locaux.

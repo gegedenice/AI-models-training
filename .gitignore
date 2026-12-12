@@ -2,3 +2,6 @@
 __pycache__/
 gpt2-en-*.pt
 .venv/
+
+btc-usd-4h-*.csv
+btc-usd-4h-*.pt
