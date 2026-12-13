@@ -8,10 +8,10 @@
 |---|---|---|
 | [`00-gpt2-tinystories-en.ipynb`](./00-gpt2-tinystories-en.ipynb) | Version d'origine, conservée telle quelle avec ses résultats : anglais, TinyStories, tokenizer GPT‑2, ~30 M de paramètres. | GPU |
 | [`01-gpt2-lecarnet.ipynb`](./01-gpt2-lecarnet.ipynb) | **Notebook de référence du dépôt** : même architecture, en français (LeCarnet), tokenizer BPE entraîné sur le corpus, corrections du §11, et une section complète d'inspection (probabilités du prochain token, hidden states, logit lens, attention, espace latent). | CPU (par défaut) ou GPU |
-| `02-llama-lecarnet.ipynb` *(à venir)* | Architecture dense moderne de type Llama : RMSNorm, RoPE, SwiGLU, GQA, KV-cache. | CPU / GPU |
+| [`02-llama-service-public.ipynb`](./02-llama-service-public.ipynb) | Architecture dense moderne de type Llama (RMSNorm, RoPE, SwiGLU, GQA, KV-cache), pré-entraînée sur un **domaine spécialisé** : les fiches pratiques Service-Public.fr. | CPU (par défaut) ou GPU |
 | `03-nanochat-cpu-fr.ipynb` *(à venir)* | nanochat de Karpathy, entraînement d'un *base model* français sur CPU. | CPU |
 
-Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **identique** dans le notebook 01). La [section 12](#12-le-notebook-01--en-français-corrigé-et-instrumenté) décrit ce qui change dans le notebook 01 et explique les outils d'inspection.
+Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **identique** dans le notebook 01). La [section 12](#12-le-notebook-01--en-français-corrigé-et-instrumenté) décrit ce qui change dans le notebook 01 et explique les outils d'inspection. La [section 13](#13-le-notebook-02--un-llama-spécialisé-sur-service-publicfr) présente l'architecture Llama du notebook 02.
 
 ---
 
@@ -39,8 +39,13 @@ Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **
     - 12.2 [Profils CPU / GPU](#122-profils-cpu--gpu)
     - 12.3 [Corrections apportées](#123-corrections-apportées)
     - 12.4 [Regarder dans le modèle : hidden states et espace latent](#124-regarder-dans-le-modèle--hidden-states-et-espace-latent)
-13. [Glossaire](#13-glossaire)
-14. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#14-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
+13. [Le notebook 02 : un Llama spécialisé sur Service-Public.fr](#13-le-notebook-02--un-llama-spécialisé-sur-service-publicfr)
+    - 13.1 [Pourquoi un corpus de domaine ?](#131-pourquoi-un-corpus-de-domaine-)
+    - 13.2 [Préparer le corpus](#132-préparer-le-corpus)
+    - 13.3 [Les six changements d'architecture](#133-les-six-changements-darchitecture)
+    - 13.4 [Ce qui change dans l'inspection](#134-ce-qui-change-dans-linspection)
+14. [Glossaire](#14-glossaire)
+15. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#15-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
 
 ---
 
@@ -729,7 +734,7 @@ Tous les hyperparamètres sont regroupés dans un dictionnaire `PROFILES` et le 
 | Paramètres | ≈ 5,3 M | ≈ 13,9 M |
 | Batch effectif | 32 × 128 = 4 096 tokens | 64 × 256 × 4 = 65 536 tokens |
 | Steps | 2 000 (≈ 8 M tokens) | 5 000 (≈ 330 M tokens) |
-| Durée indicative | 15‑30 min | 30‑60 min (T4) |
+| Durée indicative | 15‑30 min | ~1 h 10 (GPU Colab, mesuré) |
 
 Le profil CPU ne vise pas la qualité : il sert à **tout parcourir et tout inspecter** sans GPU. Les générations sont déjà en français correct localement, mais les histoires restent peu cohérentes.
 
@@ -790,7 +795,75 @@ Pour l'attention, c'est un peu différent : la version optimisée (`scaled_dot_p
 
 ---
 
-## 13. Glossaire
+## 13. Le notebook 02 : un Llama spécialisé sur Service-Public.fr
+
+Le notebook [`02-llama-service-public.ipynb`](./02-llama-service-public.ipynb) garde le **squelette** du notebook 01 (flux résiduel, pré-normalisation, pile de blocs, tête de sortie liée aux embeddings, même boucle d'entraînement) et remplace les briques par celles des modèles récents (Llama 2/3, Mistral, Qwen, SmolLM…).
+
+### 13.1 Pourquoi un corpus de domaine ?
+
+À l'échelle de ce dépôt (5 à 30 M de paramètres, quelques dizaines de millions de tokens), un corpus web généraliste comme FineWeb‑2 donnerait un modèle qui maîtrise la syntaxe locale mais dont les textes partent dans toutes les directions. Un corpus de **domaine**, au style homogène, est beaucoup plus « apprenable » : c'est la leçon de TinyStories, appliquée à un vrai usage.
+
+Les grands modèles spécialisés suivent une autre recette : **pré-entraînement généraliste**, puis **pré-entraînement continu** sur le domaine, puis **SFT**. Le dépôt reproduira ce parcours : le notebook 03 (nanochat) produira un modèle généraliste, et `decoder-finetuning/` le spécialisera puis l'alignera.
+
+Le corpus choisi : [`AgentPublic/service-public`](https://huggingface.co/datasets/AgentPublic/service-public) (licence Etalab 2.0), ~36 000 extraits de fiches pratiques Service-Public.fr, avec leur thème et leur public. AgentPublic publie aussi des corpus de questions d'usagers sur le même domaine, utiles pour le futur SFT.
+
+> Le modèle obtenu imite le **style** des fiches ; il n'a aucune fiabilité sur le **fond** (montants, délais, articles de loi). C'est un excellent support pour parler d'hallucination.
+
+### 13.2 Préparer le corpus
+
+Trois étapes de préparation, typiques d'un vrai pipeline de pré-entraînement :
+
+1. **Lecture sélective** : le fichier Parquet (~200 Mo) contient surtout des vecteurs d'embedding pré-calculés. Parquet stocke les données par colonnes : `pd.read_parquet(..., columns=[...])` ne lit que les colonnes de texte.
+2. **Reconstitution des documents** : les extraits ont été découpés sans chevauchement pour la recherche sémantique ; on les recolle par fiche (`doc_id`, dans l'ordre de `chunk_index`), précédés du titre et du chapeau. Le modèle apprend ainsi la structure complète d'une fiche.
+3. **Nettoyage** : l'extraction HTML a collé des intertitres au texte qui suit (« …justificativesLe dossier… ») ; deux expressions régulières réinsèrent un saut de ligne ou une espace.
+
+Deux points de méthode :
+- la séparation entraînement/validation se fait **par document**, pas par extrait, pour éviter qu'une même fiche se retrouve des deux côtés (**fuite de données**) ;
+- le corpus est petit : le profil GPU le parcourt **plusieurs fois** (époques). On surveille alors l'écart entre perte d'entraînement et perte de validation, signe de **mémorisation**. Le checkpoint retenu est celui de la meilleure perte de validation.
+
+Le tokenizer BPE (8 192 tokens) est entraîné sur ce corpus : les mots du domaine (` préfecture`, ` justificatif`…) deviennent des tokens uniques. Deux tokens spéciaux sont **réservés** pour le futur SFT (`<|user|>`, `<|assistant|>`).
+
+### 13.3 Les six changements d'architecture
+
+| | GPT‑2 (notebook 01) | Llama (notebook 02) | Pourquoi |
+|---|---|---|---|
+| **Normalisation** | `LayerNorm` : centrer, réduire, γ et β | **RMSNorm** : diviser par la moyenne quadratique, γ seulement | contrôler l'échelle suffit ; une statistique au lieu de deux, moitié moins de paramètres |
+| **Position** | vecteur appris `wpe` ajouté à l'entrée | **RoPE** : rotation de $q$ et $k$ dans chaque couche d'attention | le score $q_m \cdot k_n$ ne dépend que de la distance $m - n$ ; extensible à des contextes plus longs |
+| **MLP** | `c_proj(GELU(c_fc(x)))`, largeur 4C | **SwiGLU** : `w2(SiLU(w1 x) ⊙ w3 x)`, largeur ≈ 8/3 C | à paramètres égaux, meilleure perte ; la porte module le contenu dimension par dimension |
+| **Attention** | MHA : une paire K/V par tête | **GQA** : `n_kv_head` < `n_head`, K/V partagées par groupes | divise la taille du KV-cache par `n_head / n_kv_head` |
+| **Biais** | partout | **aucun** | apportent peu une fois les normalisations en place |
+| **Génération** | recalcul complet du contexte à chaque token | **KV-cache** : on ne traite que le nouveau token | génération beaucoup plus rapide, résultat identique |
+
+Chaque brique est accompagnée dans le notebook d'une **vérification chiffrée** :
+- RMSNorm vs LayerNorm sur un même vecteur, et identité avec `F.rms_norm` de PyTorch ;
+- RoPE : la rotation conserve la norme, et le score entre une requête et une clé est **identique** pour les paires de positions (5, 2), (15, 12) et (60, 57), qui sont toutes à distance 3 ;
+- SwiGLU : même nombre de paramètres qu'un MLP GELU grâce à la largeur 8/3 C ;
+- GQA : paramètres d'attention et taille du cache pour MHA / GQA / MQA ;
+- KV-cache : les logits avec et sans cache coïncident (écart ~1e‑7), puis mesure de l'accélération, croissante avec la longueur générée (×3 à ×4 sur 250 tokens en test CPU), et calcul de la taille du cache pour Llama 3 8B et 70B.
+
+**RoPE en une image.** Chaque vecteur $q$ ou $k$ (de dimension `head_dim`) est vu comme `head_dim / 2` aiguilles d'horloge. À la position $m$, l'aiguille $i$ a tourné de $m \cdot \theta_i$, avec $\theta_i = 10000^{-2i/d}$ : les premières aiguilles tournent vite (sensibles aux tokens voisins), les dernières lentement (sensibles aux longues distances). Comparer deux vecteurs tournés revient à comparer l'**écart** de leurs rotations, d'où la dépendance à la seule distance relative.
+
+**Le KV-cache en une image.**
+
+```
+sans cache, étape n :  [t1 t2 … t(n-1)]  → passe avant sur n-1 tokens → K, V recalculés pour tous
+avec cache, étape n :  [t(n-1)]          → passe avant sur 1 token   → K, V ajoutés au cache
+                                            la requête de t(n-1) regarde K, V de tout le cache
+```
+
+Avec le cache, il y a moins de requêtes que de clés : le masque causal devient rectangulaire (`tril(diagonal = T_k - T)`). Quand le cache atteint `block_size`, le notebook repart de la seconde moitié du contexte ; c'est légitime avec RoPE, qui ne dépend que des positions relatives.
+
+### 13.4 Ce qui change dans l'inspection
+
+Les outils du notebook 01 sont repris (distribution du prochain token, hidden states, logit lens, attention, voisins et PCA des embeddings), avec deux différences :
+- **le hidden state de la couche 0 ne contient aucune position** (pas de `wpe`) : deux occurrences d'un même token y sont identiques, et ne se distinguent qu'après la première attention ;
+- **les cartes d'attention sont regroupées par groupe GQA** : les têtes d'une même ligne partagent leurs clés et leurs valeurs mais ont des requêtes différentes.
+
+Un nouvel outil apparaît : l'**espace latent des documents**. On représente chaque fiche par la moyenne des hidden states de sa dernière couche (*mean pooling*), puis on projette ces vecteurs par PCA en les colorant par thème (une information que le modèle n'a jamais vue). C'est le principe des modèles d'embeddings utilisés en RAG, qui sont eux spécifiquement entraînés pour cette tâche, souvent avec un encodeur.
+
+---
+
+## 14. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -815,11 +888,18 @@ Pour l'attention, c'est un peu différent : la version optimisée (`scaled_dot_p
 | **Température** | diviseur des logits avant le softmax : < 1 rend la distribution plus pointue, > 1 plus plate. |
 | **Hook** | fonction attachée à un module PyTorch, appelée automatiquement lors de la passe avant, pour en lire les sorties. |
 | **Logit lens** | technique qui applique la tête de sortie aux hidden states intermédiaires pour voir la prédiction se former. |
+| **RMSNorm** | normalisation qui divise par la moyenne quadratique, sans centrage ni biais. |
+| **RoPE** | encodage de position par rotation des requêtes et des clés, qui rend l'attention dépendante des distances relatives. |
+| **SwiGLU** | MLP à porte : `w2(SiLU(w1 x) ⊙ w3 x)`. |
+| **GQA** | attention dont plusieurs têtes de requêtes partagent les mêmes clés et valeurs. |
+| **KV-cache** | mémoire des clés et valeurs déjà calculées, pour ne traiter que le nouveau token à chaque étape de génération. |
+| **Prefill** | première passe de génération, qui traite tout le prompt et remplit le KV-cache. |
+| **Époque** | un passage complet sur le corpus d'entraînement. |
 | **Tokenizer BPE** | tokenizer construit en fusionnant itérativement les paires de symboles les plus fréquentes d'un corpus. |
 
 ---
 
-## 14. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
+## 15. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
 
 Ce notebook est la **brique de référence** du dépôt : la plupart des autres exemples réutiliseront exactement les mêmes composants (`LayerNorm`, attention, `MLP`, `Block`) en changeant seulement quelques lignes.
 
@@ -844,3 +924,9 @@ Ce notebook est la **brique de référence** du dépôt : la plupart des autres 
 - Loshchilov & Hutter, 2019, *Decoupled Weight Decay Regularization* (AdamW).
 - MaxLSB, *LeCarnet* : [jeu de données](https://huggingface.co/datasets/MaxLSB/LeCarnet) d'histoires courtes en français.
 - nostalgebraist, 2020, *interpreting GPT: the logit lens*.
+- Touvron et al., 2023, *LLaMA: Open and Efficient Foundation Language Models*.
+- Zhang & Sennrich, 2019, *Root Mean Square Layer Normalization*.
+- Su et al., 2021, *RoFormer: Enhanced Transformer with Rotary Position Embedding*.
+- Shazeer, 2020, *GLU Variants Improve Transformer*.
+- Ainslie et al., 2023, *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints*.
+- AgentPublic / DILA, [*Service-Public.fr practical sheets dataset*](https://huggingface.co/datasets/AgentPublic/service-public).

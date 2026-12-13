@@ -10,7 +10,7 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 |---|---|---|
 | [`decoder-from-scratch/`](./decoder-from-scratch/) | [`00-gpt2-tinystories-en`](./decoder-from-scratch/00-gpt2-tinystories-en.ipynb) — version d'origine (anglais, GPU) | ✅ |
 | | [`01-gpt2-lecarnet`](./decoder-from-scratch/01-gpt2-lecarnet.ipynb) — **notebook de référence** : GPT‑2 en français, tokenizer BPE maison, inspection des hidden states et de l'espace latent | ✅ |
-| | `02-llama-lecarnet` — architecture dense moderne (RMSNorm, RoPE, SwiGLU, GQA, KV-cache) | 🔜 |
+| | [`02-llama-service-public`](./decoder-from-scratch/02-llama-service-public.ipynb) — architecture dense moderne (RMSNorm, RoPE, SwiGLU, GQA, KV-cache), pré-entraînée sur les fiches Service-Public.fr | ✅ |
 | | `03-nanochat-cpu-fr` — nanochat de Karpathy, *base model* français sur CPU | 🔜 |
 | [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
 | [`decoder-finetuning/`](./decoder-finetuning/) | `01-sft-instruct` — fine-tuning supervisé (SFT) à partir du checkpoint du notebook 01 | 🔜 |
