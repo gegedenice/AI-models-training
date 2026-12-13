@@ -9,9 +9,9 @@
 | [`00-gpt2-tinystories-en.ipynb`](./00-gpt2-tinystories-en.ipynb) | Version d'origine, conservée telle quelle avec ses résultats : anglais, TinyStories, tokenizer GPT‑2, ~30 M de paramètres. | GPU |
 | [`01-gpt2-lecarnet.ipynb`](./01-gpt2-lecarnet.ipynb) | **Notebook de référence du dépôt** : même architecture, en français (LeCarnet), tokenizer BPE entraîné sur le corpus, corrections du §11, et une section complète d'inspection (probabilités du prochain token, hidden states, logit lens, attention, espace latent). | CPU (par défaut) ou GPU |
 | [`02-llama-service-public.ipynb`](./02-llama-service-public.ipynb) | Architecture dense moderne de type Llama (RMSNorm, RoPE, SwiGLU, GQA, KV-cache), pré-entraînée sur un **domaine spécialisé** : les fiches pratiques Service-Public.fr. | CPU (par défaut) ou GPU |
-| `03-nanochat-cpu-fr.ipynb` *(à venir)* | nanochat de Karpathy, entraînement d'un *base model* français sur CPU. | CPU |
+| [`03-nanochat-fr.ipynb`](./03-nanochat-fr.ipynb) | Les scripts de [nanochat](https://github.com/karpathy/nanochat) (Karpathy) pilotés depuis un notebook pour pré-entraîner un *base model* **français généraliste** sur FineWeb‑2 : tokenizer, architecture moderne (QK-norm, ReLU², *value embeddings*…), optimiseur Muon, métrique bits par octet. | CPU ou GPU (profil calibré pour un NVIDIA A2) |
 
-Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **identique** dans le notebook 01). La [section 12](#12-le-notebook-01--en-français-corrigé-et-instrumenté) décrit ce qui change dans le notebook 01 et explique les outils d'inspection. La [section 13](#13-le-notebook-02--un-llama-spécialisé-sur-service-publicfr) présente l'architecture Llama du notebook 02.
+Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **identique** dans le notebook 01). La [section 12](#12-le-notebook-01--en-français-corrigé-et-instrumenté) décrit ce qui change dans le notebook 01 et explique les outils d'inspection. La [section 13](#13-le-notebook-02--un-llama-spécialisé-sur-service-publicfr) présente l'architecture Llama du notebook 02, et la [section 14](#14-le-notebook-03--nanochat-en-français) le notebook 03 (nanochat).
 
 ---
 
@@ -44,8 +44,14 @@ Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **
     - 13.2 [Préparer le corpus](#132-préparer-le-corpus)
     - 13.3 [Les six changements d'architecture](#133-les-six-changements-darchitecture)
     - 13.4 [Ce qui change dans l'inspection](#134-ce-qui-change-dans-linspection)
-14. [Glossaire](#14-glossaire)
-15. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#15-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
+14. [Le notebook 03 : nanochat en français](#14-le-notebook-03--nanochat-en-français)
+    - 14.1 [Pourquoi nanochat, et pourquoi ce n'est plus GPT‑2](#141-pourquoi-nanochat-et-pourquoi-ce-nest-plus-gpt2)
+    - 14.2 [Brancher un corpus français sans modifier nanochat](#142-brancher-un-corpus-français-sans-modifier-nanochat)
+    - 14.3 [Ce que l'architecture ajoute](#143-ce-que-larchitecture-ajoute)
+    - 14.4 [Entraînement : Muon, planning WSD, bits par octet](#144-entraînement--muon-planning-wsd-bits-par-octet)
+    - 14.5 [Profils et durées](#145-profils-et-durées)
+15. [Glossaire](#15-glossaire)
+16. [Et ensuite ? Situer ce notebook parmi les autres familles de modèles](#16-et-ensuite--situer-ce-notebook-parmi-les-autres-familles-de-modèles)
 
 ---
 
@@ -863,7 +869,75 @@ Un nouvel outil apparaît : l'**espace latent des documents**. On représente ch
 
 ---
 
-## 14. Glossaire
+## 14. Le notebook 03 : nanochat en français
+
+### 14.1 Pourquoi nanochat, et pourquoi ce n'est plus GPT‑2
+
+[nanochat](https://github.com/karpathy/nanochat) est le successeur de nanoGPT (dont dérive le notebook 00) : une chaîne complète, de l'entraînement du tokenizer jusqu'à une interface de chat, en quelques milliers de lignes. Son objectif de référence est de **dépasser GPT‑2** (le *speedrun* « GPT‑2 pour moins de 100 $ »), et sa classe de modèle s'appelle toujours `GPT`. Mais l'architecture **n'est plus celle de GPT‑2** : elle a absorbé RoPE, RMSNorm, QK-norm et toutes les astuces trouvées par la communauté dans le *speedrun* [modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt). Elle est même plus moderne que le Llama du notebook 02.
+
+La chaîne complète de nanochat est : `tok_train` (tokenizer) → `base_train` (pré-entraînement) → `chat_sft` (SFT) → `chat_rl` (RL) → `chat_web` (interface). Le notebook 03 n'utilise que les deux premières étapes, avec du **français généraliste** à la place des données anglaises. Les étapes suivantes viendront dans `decoder-finetuning/`.
+
+Changement de posture par rapport aux notebooks 01 et 02 : on ne réécrit pas le modèle, on **pilote les scripts** (`python -m scripts.base_train …`) comme dans un vrai projet, en lisant leur code et leurs journaux. Le dépôt nanochat est cloné à un commit fixé pour que le notebook reste reproductible.
+
+### 14.2 Brancher un corpus français sans modifier nanochat
+
+Le *dataloader* de nanochat lit tous les fichiers `*.parquet` du dossier `$NANOCHAT_BASE_DIR/base_data_climbmix/`, colonne `text`, et réserve le **dernier** (ordre alphabétique) à la validation. Le notebook :
+
+1. lit [FineWeb‑2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) `fra_Latn` **en flux** (`streaming=True`) : les fichiers sources font ~5 Go chacun, on s'arrête au nombre de documents voulu ;
+2. écrit des *shards* `shard_00000.parquet`, `shard_00001.parquet`… (par groupes de 1 024 lignes) ;
+3. écrit la validation, tirée du split `test` de FineWeb‑2, dans `shard_99999.parquet`, qui est bien le dernier.
+
+Le tokenizer (`tok_train`) est un BPE au niveau des octets, entraîné en Rust (`rustbpe`) et utilisé via `tiktoken`, avec un pré-découpage par expression régulière « à la GPT‑4 » et des tokens spéciaux réservés pour le chat (`<|bos|>`, `<|user_start|>`, `<|assistant_start|>`…).
+
+### 14.3 Ce que l'architecture ajoute
+
+| | GPT‑2 (01) | Llama (02) | nanochat (03) |
+|---|---|---|---|
+| Normalisation | LayerNorm | RMSNorm (γ appris) | RMSNorm **sans paramètre**, aussi après l'embedding |
+| Position | `wpe` appris | RoPE (base 10⁴) | RoPE (base 10⁵) |
+| Attention | MHA | GQA | MHA (GQA possible) + **QK-norm** + fenêtres glissantes optionnelles |
+| MLP | GELU ×4 | SwiGLU ×8/3 | **ReLU²** ×4 |
+| Entrée / sortie | liées | liées | **non liées** |
+| Logits | bruts | bruts | **softcap** `15·tanh(z/15)` |
+| Optimiseur | AdamW | AdamW | **Muon** + AdamW |
+
+Plus quelques mécanismes très légers en paramètres :
+
+| Mécanisme | Ce qu'il fait | Intuition |
+|---|---|---|
+| `resid_lambdas`, `x0_lambdas` | avant le bloc *i* : `x = λ_resid[i]·x + λ_x0[i]·x0` | chaque couche peut relire l'embedding d'entrée et doser le flux résiduel |
+| *value embeddings* | une couche sur deux ajoute aux valeurs *v* un second embedding du token, modulé par une porte | l'identité du token reste disponible dans les couches profondes |
+| *smear* | ajoute à chaque position une part (apprise) de l'embedding du token précédent | une information de bigramme quasi gratuite |
+| *backout* | soustrait, avant la tête de sortie, une fraction du flux résiduel du milieu du réseau | retire des informations utiles en cours de route mais parasites pour la prédiction finale |
+| projections de sortie initialisées à zéro | chaque bloc commence par être l'identité | entraînement plus stable au départ |
+
+Conséquence visible dans le décompte : sur un petit modèle, **la majorité des paramètres sont des tables** (embeddings d'entrée, de sortie, *value embeddings*). nanochat distingue donc les paramètres « de calcul » (matrices des blocs + tête de sortie) pour ses lois d'échelle.
+
+### 14.4 Entraînement : Muon, planning WSD, bits par octet
+
+- **Muon** (matrices des blocs) : momentum puis **orthogonalisation** de la mise à jour par itérations de Newton-Schulz, pour que toutes les directions de la matrice soient modifiées de façon équilibrée. Les embeddings et les scalaires restent sous AdamW, avec chacun leur taux d'apprentissage.
+- **Planning WSD** (*warmup, stable, decay*) : montée courte, plateau, puis descente linéaire sur les 65 % finaux. Contrairement au cosinus, on peut décider de prolonger l'entraînement tant qu'on est sur le plateau.
+- **Mise à l'échelle automatique** : la profondeur (`--depth`) fixe la largeur (`64 × depth`) ; les taux d'apprentissage et le *weight decay* sont ajustés à partir d'un modèle de référence (idée de μP), ce qui évite de les rechercher à chaque taille.
+- **Durée** : par défaut 12 tokens par paramètre « de calcul » (`--target-param-data-ratio`). Le notebook fixe plutôt `--num-iterations` pour maîtriser le temps : ses modèles sont volontairement sous-entraînés.
+- **Dataloader *best-fit*** : chaque ligne du batch commence par `<|bos|>` et y range des documents entiers ; un document n'est coupé que si aucun ne rentre plus.
+- **Bits par octet (bpb)** : perte totale divisée par le nombre d'octets de texte et par ln 2. Indépendante du tokenizer, elle permet de comparer des modèles qui ne découpent pas le texte de la même façon (ce que la perte par token ne permet pas).
+
+Les évaluations intégrées en anglais (*CORE metric*, échantillons « The capital of France is ») sont désactivées ; le notebook génère ses propres exemples en français.
+
+### 14.5 Profils et durées
+
+| Profil | Profondeur / largeur | Paramètres (dont « de calcul ») | Contexte | Batch | Itérations | Tokens vus | Vocabulaire | Durée indicative |
+|---|---|---|---|---|---|---|---|---|
+| `cpu` | 4 / 256 | 11,5 M (5,3 M) | 256 | 8 192 | 1 500 | 12 M | 8 192 | ~30‑60 min |
+| `gpu` (A2) | 6 / 384 | 73,5 M (23,2 M) | 1 024 | 65 536 | 3 000 | 197 M | 32 768 | ~2‑3 h |
+
+Sur l'A2, `device_batch_size = 8` laisse de la marge si une partie des 16 Go est occupée par un autre processus ; en cas de `CUDA out of memory`, la diviser par 2 (l'accumulation de gradient compense). L'A2 ne figure pas dans la table de puissance de crête de nanochat, d'où une MFU affichée à 0 %.
+
+L'inspection reprend les outils des notebooks précédents (distribution du prochain token, où l'on voit l'effet du *softcap* sur les logits ; logit lens ; voisins et PCA des embeddings) et en ajoute deux propres à nanochat : la lecture des **scalaires appris** (`resid_lambdas`, `x0_lambdas`, *smear*, *backout*) et la comparaison des **deux espaces d'embeddings** (entrée `wte` et sortie `lm_head`), possible parce qu'ils ne sont pas liés.
+
+---
+
+## 15. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -896,10 +970,17 @@ Un nouvel outil apparaît : l'**espace latent des documents**. On représente ch
 | **Prefill** | première passe de génération, qui traite tout le prompt et remplit le KV-cache. |
 | **Époque** | un passage complet sur le corpus d'entraînement. |
 | **Tokenizer BPE** | tokenizer construit en fusionnant itérativement les paires de symboles les plus fréquentes d'un corpus. |
+| **QK-norm** | normalisation des requêtes et des clés avant le produit scalaire de l'attention, pour stabiliser l'entraînement. |
+| **ReLU²** | activation `relu(x)²`, utilisée dans le MLP de nanochat. |
+| **Softcap** | plafonnement doux des logits : `c · tanh(z / c)`. |
+| **Muon** | optimiseur pour matrices qui orthogonalise la mise à jour (momentum + Newton-Schulz). |
+| **WSD** | planning du learning rate en trois temps : *warmup*, plateau (*stable*), descente (*decay*). |
+| **Bits par octet (bpb)** | perte exprimée en bits par octet de texte, comparable entre tokenizers différents. |
+| **Paramètres « de calcul »** | paramètres impliqués dans des multiplications de matrices (par opposition aux tables d'embeddings), utilisés pour les lois d'échelle. |
 
 ---
 
-## 15. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
+## 16. Et ensuite ? Situer ce notebook parmi les autres familles de modèles
 
 Ce notebook est la **brique de référence** du dépôt : la plupart des autres exemples réutiliseront exactement les mêmes composants (`LayerNorm`, attention, `MLP`, `Block`) en changeant seulement quelques lignes.
 
@@ -929,4 +1010,7 @@ Ce notebook est la **brique de référence** du dépôt : la plupart des autres 
 - Su et al., 2021, *RoFormer: Enhanced Transformer with Rotary Position Embedding*.
 - Shazeer, 2020, *GLU Variants Improve Transformer*.
 - Ainslie et al., 2023, *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints*.
+- A. Karpathy, [nanochat](https://github.com/karpathy/nanochat).
+- K. Jordan et al., [modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt) et [Muon: An optimizer for hidden layers in neural networks](https://kellerjordan.github.io/posts/muon/).
+- Penedo et al., 2025, *FineWeb2: One Pipeline to Scale Them All*, [jeu de données](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2).
 - AgentPublic / DILA, [*Service-Public.fr practical sheets dataset*](https://huggingface.co/datasets/AgentPublic/service-public).

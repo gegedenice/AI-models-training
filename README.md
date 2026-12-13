@@ -11,9 +11,9 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | [`decoder-from-scratch/`](./decoder-from-scratch/) | [`00-gpt2-tinystories-en`](./decoder-from-scratch/00-gpt2-tinystories-en.ipynb) — version d'origine (anglais, GPU) | ✅ |
 | | [`01-gpt2-lecarnet`](./decoder-from-scratch/01-gpt2-lecarnet.ipynb) — **notebook de référence** : GPT‑2 en français, tokenizer BPE maison, inspection des hidden states et de l'espace latent | ✅ |
 | | [`02-llama-service-public`](./decoder-from-scratch/02-llama-service-public.ipynb) — architecture dense moderne (RMSNorm, RoPE, SwiGLU, GQA, KV-cache), pré-entraînée sur les fiches Service-Public.fr | ✅ |
-| | `03-nanochat-cpu-fr` — nanochat de Karpathy, *base model* français sur CPU | 🔜 |
+| | [`03-nanochat-fr`](./decoder-from-scratch/03-nanochat-fr.ipynb) — les scripts de nanochat (Karpathy) pour pré-entraîner un *base model* français généraliste sur FineWeb‑2 (CPU ou GPU) | ✅ |
 | [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
-| [`decoder-finetuning/`](./decoder-finetuning/) | `01-sft-instruct` — fine-tuning supervisé (SFT) à partir du checkpoint du notebook 01 | 🔜 |
+| [`decoder-finetuning/`](./decoder-finetuning/) | `01-continued-pretraining` et `02-sft` — spécialiser puis aligner le modèle de base du notebook 03 | 🔜 |
 | [`systemone-models/`](./systemone-models/) | `01-decision-transformer` — modèles de décision | 🔜 |
 
 ## Par où commencer ?

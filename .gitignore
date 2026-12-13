@@ -4,3 +4,7 @@
 data_lecarnet_*/
 tokenizer_lecarnet_*.json
 .ipynb_checkpoints/
+nanochat/
+nanochat_runs/
+data_service_public_*/
+tokenizer_service_public_*
