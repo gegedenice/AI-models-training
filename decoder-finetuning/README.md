@@ -22,6 +22,7 @@
    - 2.3 [L'oubli catastrophique et le rejeu](#23-loubli-catastrophique-et-le-rejeu)
    - 2.4 [Comparer des modèles qui n'ont pas le même tokenizer](#24-comparer-des-modèles-qui-nont-pas-le-même-tokenizer)
    - 2.5 [Profils et durées](#25-profils-et-durées)
+   - 2.6 [Résultats obtenus](#26-résultats-obtenus)
 3. [Glossaire](#3-glossaire)
 4. [Références](#4-références)
 
@@ -65,7 +66,7 @@ La boucle est écrite dans le notebook (une quarantaine de lignes) avec les briq
 
 **Pourquoi un re-warmup ?** Le modèle de base a terminé son entraînement avec un taux d'apprentissage presque nul. Lui appliquer d'un coup un taux élevé provoque un pic de perte et un oubli brutal. On remonte donc progressivement, et pas jusqu'au maximum.
 
-**Pourquoi pas de *weight decay* ?** Le *weight decay* tire les poids vers zéro. Ici on veut au contraire qu'ils restent **proches de ceux du modèle de base**. L'étape 6.2 du notebook mesure d'ailleurs que les poids ne bougent que de quelques pour cent.
+**Pourquoi pas de *weight decay* ?** Le *weight decay* tire les poids vers zéro. Ici on veut au contraire qu'ils restent **proches de ceux du modèle de base**. L'étape 6.2 du notebook montre pourtant qu'ils bougent nettement (~25 % d'écart relatif pour les matrices) : avec Muon, chaque mise à jour a une norme fixe, quelle que soit la taille du gradient.
 
 ### 2.3 L'oubli catastrophique et le rejeu
 
@@ -95,6 +96,26 @@ Le notebook mesure le nombre d'octets par token du tokenizer du notebook 02 sur 
 | `cpu` (modèle `fr_d4`) | 256 | 8 192 tokens | 1 | ~1 100 par variante | ~30‑60 min pour les deux variantes |
 
 Le nombre d'itérations est calculé à partir de la taille réelle du corpus. Les checkpoints sont sauvegardés au format nanochat dans `decoder-from-scratch/nanochat_runs/base_checkpoints/fr_dN_sp` et `fr_dN_sp_rejeu`, et se rechargent avec `load_model("base", device, phase="eval", model_tag=...)`.
+
+### 2.6 Résultats obtenus
+
+Exécution sur un NVIDIA A2, à partir du modèle `fr_d6` du notebook 03 (492 itérations par variante, ~12 min chacune) :
+
+| Modèle | bpb Service-Public | bpb FineWeb‑2 |
+|---|---|---|
+| Llama, domaine seul depuis zéro (notebook 02, 31 M paramètres) | 0,677 (converti) | — |
+| nanochat de base (notebook 03) | 0,816 | 1,133 |
+| A : pré-entraînement continu, domaine seul | **0,538** | 1,366 (+0,233) |
+| B : pré-entraînement continu + 25 % de rejeu | 0,547 | **1,111** (−0,022) |
+
+- **Le domaine s'apprend vite** : l'essentiel du gain est acquis en 50 itérations ; la seconde époque n'apporte presque plus rien.
+- **Le modèle généraliste, avant spécialisation, est moins bon sur les fiches que le petit Llama spécialisé** (0,816 contre 0,677), mais **après** spécialisation il le dépasse nettement (0,538) : la langue apprise sur 200 M tokens se combine au domaine appris sur 8 M.
+- **Sans rejeu, l'oubli est important et continu** : le bpb généraliste remonte pendant tout l'entraînement.
+- **Avec 25 % de rejeu, l'oubli disparaît** (le bpb généraliste baisse même légèrement, le modèle de base étant sous-entraîné), pour un coût minime sur le domaine. La variante B est le meilleur point de départ pour le SFT.
+- **Les générations changent de nature** : le modèle de base parle de banques et de référencement pour une carte grise ; les modèles spécialisés citent la mairie, la préfecture, les conditions de ressources, et reprennent les formules des fiches (« Voici une liste de différentes questions… »). Les faits restent souvent faux : le modèle a appris le **style** et le **vocabulaire** du domaine bien plus que son contenu exact.
+- Pour « vous devez vous rendre à la… », la probabilité de « mairie » passe de 11 % à 62 % (A) ou 52 % (B).
+
+Le bpb FineWeb‑2 du modèle de base mesuré ici (1,13) diffère de celui du notebook 03 (1,07) parce que le protocole n'est pas le même (fenêtres coupées n'importe où dans les documents, contre des lignes qui commencent toutes au début d'un document dans nanochat). Seules les mesures d'un même protocole sont comparables entre elles.
 
 ---
 
