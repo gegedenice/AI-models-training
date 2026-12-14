@@ -7,7 +7,7 @@
 | Notebook | Contenu | Matériel |
 |---|---|---|
 | [`01-nanochat-cpt-service-public.ipynb`](./01-nanochat-cpt-service-public.ipynb) | **Pré-entraînement continu** du modèle nanochat généraliste (notebook 03) sur les fiches Service-Public.fr : apprentissage du domaine, mesure de l'oubli, rejeu, comparaison avec le Llama spécialisé du notebook 02. | GPU (par défaut) ou CPU |
-| `02-nanochat-sft` *(à venir)* | Fine-tuning supervisé (SFT) : transformer le modèle spécialisé en assistant qui répond à des questions. | GPU ou CPU |
+| [`02-nanochat-sft-service-public.ipynb`](./02-nanochat-sft-service-public.ipynb) | **Fine-tuning supervisé (SFT)** sur ~20 000 questions-réponses Service-Public : format de conversation, masque de perte, *packing* ; SFT depuis le modèle généraliste et depuis le modèle spécialisé, pour mesurer ce qu'apporte le pré-entraînement continu. | GPU (par défaut) ou CPU |
 
 **Prérequis** : avoir exécuté [`decoder-from-scratch/03-nanochat-fr.ipynb`](../decoder-from-scratch/03-nanochat-fr.ipynb), qui produit le code nanochat, le tokenizer et le checkpoint utilisés ici (dossier `decoder-from-scratch/nanochat_runs/`). Pour la comparaison de l'étape 5, le checkpoint et le tokenizer du notebook 02 sont aussi lus dans `decoder-from-scratch/`.
 
@@ -22,8 +22,16 @@
    - 2.3 [L'oubli catastrophique et le rejeu](#23-loubli-catastrophique-et-le-rejeu)
    - 2.4 [Comparer des modèles qui n'ont pas le même tokenizer](#24-comparer-des-modèles-qui-nont-pas-le-même-tokenizer)
    - 2.5 [Profils et durées](#25-profils-et-durées)
-3. [Glossaire](#3-glossaire)
-4. [Références](#4-références)
+   - 2.6 [Résultats obtenus](#26-résultats-obtenus)
+3. [Le notebook 02 : fine-tuning supervisé (SFT)](#3-le-notebook-02--fine-tuning-supervisé-sft)
+   - 3.1 [Les données](#31-les-données)
+   - 3.2 [Le format de conversation](#32-le-format-de-conversation)
+   - 3.3 [Le masque de perte](#33-le-masque-de-perte)
+   - 3.4 [Packing](#34-packing)
+   - 3.5 [L'expérience : partir du généraliste ou du spécialisé ?](#35-lexpérience--partir-du-généraliste-ou-du-spécialisé-)
+   - 3.6 [Utiliser le modèle et limites](#36-utiliser-le-modèle-et-limites)
+4. [Glossaire](#4-glossaire)
+5. [Références](#5-références)
 
 ---
 
@@ -65,7 +73,7 @@ La boucle est écrite dans le notebook (une quarantaine de lignes) avec les briq
 
 **Pourquoi un re-warmup ?** Le modèle de base a terminé son entraînement avec un taux d'apprentissage presque nul. Lui appliquer d'un coup un taux élevé provoque un pic de perte et un oubli brutal. On remonte donc progressivement, et pas jusqu'au maximum.
 
-**Pourquoi pas de *weight decay* ?** Le *weight decay* tire les poids vers zéro. Ici on veut au contraire qu'ils restent **proches de ceux du modèle de base**. L'étape 6.2 du notebook mesure d'ailleurs que les poids ne bougent que de quelques pour cent.
+**Pourquoi pas de *weight decay* ?** Le *weight decay* tire les poids vers zéro. Ici on veut au contraire qu'ils restent **proches de ceux du modèle de base**. L'étape 6.2 du notebook montre pourtant qu'ils bougent nettement (~25 % d'écart relatif pour les matrices) : avec Muon, chaque mise à jour a une norme fixe, quelle que soit la taille du gradient.
 
 ### 2.3 L'oubli catastrophique et le rejeu
 
@@ -96,9 +104,76 @@ Le notebook mesure le nombre d'octets par token du tokenizer du notebook 02 sur 
 
 Le nombre d'itérations est calculé à partir de la taille réelle du corpus. Les checkpoints sont sauvegardés au format nanochat dans `decoder-from-scratch/nanochat_runs/base_checkpoints/fr_dN_sp` et `fr_dN_sp_rejeu`, et se rechargent avec `load_model("base", device, phase="eval", model_tag=...)`.
 
+### 2.6 Résultats obtenus
+
+Exécution sur un NVIDIA A2, à partir du modèle `fr_d6` du notebook 03 (492 itérations par variante, ~12 min chacune) :
+
+| Modèle | bpb Service-Public | bpb FineWeb‑2 |
+|---|---|---|
+| Llama, domaine seul depuis zéro (notebook 02, 31 M paramètres) | 0,677 (converti) | — |
+| nanochat de base (notebook 03) | 0,816 | 1,133 |
+| A : pré-entraînement continu, domaine seul | **0,538** | 1,366 (+0,233) |
+| B : pré-entraînement continu + 25 % de rejeu | 0,547 | **1,111** (−0,022) |
+
+- **Le domaine s'apprend vite** : l'essentiel du gain est acquis en 50 itérations ; la seconde époque n'apporte presque plus rien.
+- **Le modèle généraliste, avant spécialisation, est moins bon sur les fiches que le petit Llama spécialisé** (0,816 contre 0,677), mais **après** spécialisation il le dépasse nettement (0,538) : la langue apprise sur 200 M tokens se combine au domaine appris sur 8 M.
+- **Sans rejeu, l'oubli est important et continu** : le bpb généraliste remonte pendant tout l'entraînement.
+- **Avec 25 % de rejeu, l'oubli disparaît** (le bpb généraliste baisse même légèrement, le modèle de base étant sous-entraîné), pour un coût minime sur le domaine. La variante B est le meilleur point de départ pour le SFT.
+- **Les générations changent de nature** : le modèle de base parle de banques et de référencement pour une carte grise ; les modèles spécialisés citent la mairie, la préfecture, les conditions de ressources, et reprennent les formules des fiches (« Voici une liste de différentes questions… »). Les faits restent souvent faux : le modèle a appris le **style** et le **vocabulaire** du domaine bien plus que son contenu exact.
+- Pour « vous devez vous rendre à la… », la probabilité de « mairie » passe de 11 % à 62 % (A) ou 52 % (B).
+
+Le bpb FineWeb‑2 du modèle de base mesuré ici (1,13) diffère de celui du notebook 03 (1,07) parce que le protocole n'est pas le même (fenêtres coupées n'importe où dans les documents, contre des lignes qui commencent toutes au début d'un document dans nanochat). Seules les mesures d'un même protocole sont comparables entre elles.
+
 ---
 
-## 3. Glossaire
+## 3. Le notebook 02 : fine-tuning supervisé (SFT)
+
+### 3.1 Les données
+
+[`AgentPublic/sp_questions_corpus`](https://huggingface.co/datasets/AgentPublic/sp_questions_corpus) (licence MIT) : ~20 000 paires question-réponse sur les fiches Service-Public.fr, **générées par GPT** à partir des fiches. Ce sont des **données synthétiques** : le petit modèle apprend à imiter le style de réponse d'un grand modèle (une forme de *distillation*), erreurs comprises. Le fichier est un tableur Excel ; le notebook détecte les colonnes question et réponse (on peut les forcer avec `QUESTION_COL` et `ANSWER_COL`). Après nettoyage et dédoublonnage, 1 000 paires sont réservées à la validation.
+
+### 3.2 Le format de conversation
+
+nanochat réserve depuis le pré-entraînement des tokens spéciaux pour les conversations. `tokenizer.render_conversation` transforme une paire en :
+
+```
+<|bos|> <|user_start|> question <|user_end|> <|assistant_start|> réponse <|assistant_end|>
+```
+
+Pour générer, `tokenizer.render_for_completion` produit le même début jusqu'à `<|assistant_start|>` inclus ; le modèle écrit la réponse, et l'`Engine` de nanochat s'arrête dès qu'il produit `<|assistant_end|>`. Avant le SFT, le modèle n'a jamais vu ces tokens et ne sait pas quoi en faire ; après, il a appris à répondre **et à s'arrêter** (le notebook trace la probabilité de `<|assistant_end|>` le long d'une réponse).
+
+### 3.3 Le masque de perte
+
+`render_conversation` renvoie aussi un **masque** : 1 pour les tokens de la réponse et le `<|assistant_end|>` final, 0 pour le reste. Les cibles des positions masquées valent `-1`, la valeur que `cross_entropy(..., ignore_index=-1)` ignore. Le modèle **voit** la question (elle conditionne la réponse) mais n'est **pas entraîné à la produire**. C'est la différence essentielle avec le pré-entraînement, où chaque token est une cible.
+
+La métrique de validation est donc le **bpb des réponses** : `evaluate_bpb` ignore aussi les cibles `-1`.
+
+### 3.4 Packing
+
+Les conversations sont plus courtes que le contexte (1 024 tokens). Le notebook en range plusieurs à la suite dans chaque ligne (*packing*), puis complète la fin de la ligne avec des tokens de remplissage dont la cible est `-1`. Les conversations sont remélangées à chaque époque. (Comme dans nanochat, l'attention n'est pas coupée entre deux conversations d'une même ligne : chaque conversation commence par `<|bos|>`, et le modèle apprend à ne pas tenir compte de ce qui précède.)
+
+### 3.5 L'expérience : partir du généraliste ou du spécialisé ?
+
+Le même SFT (même données, mêmes réglages, même boucle qu'au notebook 01 : re-warmup vers 50 % du taux de référence, descente linéaire, pas de *weight decay*) est fait deux fois :
+- à partir du modèle **généraliste** du notebook 03 (`fr_d6`) ;
+- à partir du modèle **spécialisé avec rejeu** du notebook 01 (`fr_d6_sp_rejeu`).
+
+L'écart de bpb des réponses à la fin mesure ce qu'apporte le pré-entraînement continu, à SFT identique.
+
+### 3.6 Utiliser le modèle et limites
+
+Les modèles sont sauvegardés dans `decoder-from-scratch/nanochat_runs/chatsft_checkpoints/` (`fr_d6_sft`, `fr_d6_sp_rejeu_sft`), là où les outils de chat de nanochat les cherchent :
+
+```bash
+cd decoder-from-scratch/nanochat
+NANOCHAT_BASE_DIR=../nanochat_runs python -m scripts.chat_cli -i sft -g fr_d6_sp_rejeu_sft
+```
+
+**Limites** : avec ~23 M de paramètres « de calcul », le modèle répond au bon format et avec le bon vocabulaire, mais **invente** souvent les faits (délais, montants, organismes). Un assistant fiable s'appuierait sur la **recherche documentaire** (RAG) et sur un modèle bien plus grand. Pistes proposées dans le notebook : SFT sans masque, SFT avec un extrait de fiche dans la question, LoRA.
+
+---
+
+## 4. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -109,14 +184,22 @@ Le nombre d'itérations est calculé à partir de la taille réelle du corpus. L
 | **Re-warmup** | remontée progressive du taux d'apprentissage au début d'un entraînement qui repart d'un modèle déjà entraîné. |
 | **bpb** | perte exprimée en bits par octet de texte, comparable entre tokenizers différents. |
 | **SFT** | fine-tuning supervisé sur des paires instruction → réponse, la perte n'étant calculée que sur les réponses. |
+| **Masque de perte** | indique, token par token, si la perte est calculée (1) ou ignorée (0, cible `-1`). |
+| **Packing** | rangement de plusieurs exemples courts à la suite dans une même ligne du batch, pour limiter le remplissage. |
+| **Données synthétiques** | données d'entraînement produites par un autre modèle (ici, des questions-réponses générées par GPT). |
+| **Distillation** | entraînement d'un petit modèle à imiter les sorties d'un plus grand. |
+| **RAG** | génération augmentée par la recherche : on fournit au modèle des documents pertinents dans sa requête. |
 | **LoRA** | méthode de fine-tuning qui n'apprend qu'une correction de faible rang des matrices, au lieu de les modifier entièrement. |
 
-## 4. Références
+## 5. Références
 
 - Gururangan et al., 2020, *Don't Stop Pretraining: Adapt Language Models to Domains and Tasks*.
 - Gupta et al., 2023, *Continual Pre-Training of Large Language Models: How to (re)warm your model?*
 - Ibrahim et al., 2024, *Simple and Scalable Strategies to Continually Pre-train Large Language Models*.
 - McCloskey & Cohen, 1989, *Catastrophic Interference in Connectionist Networks*.
+- Ouyang et al., 2022, *Training language models to follow instructions with human feedback* (InstructGPT : SFT puis RLHF).
+- Zhou et al., 2023, *LIMA: Less Is More for Alignment*.
+- AgentPublic, [*sp_questions_corpus*](https://huggingface.co/datasets/AgentPublic/sp_questions_corpus).
 - Hu et al., 2021, *LoRA: Low-Rank Adaptation of Large Language Models*.
 - A. Karpathy, [nanochat](https://github.com/karpathy/nanochat).
 - AgentPublic / DILA, [*Service-Public.fr practical sheets dataset*](https://huggingface.co/datasets/AgentPublic/service-public).

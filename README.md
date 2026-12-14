@@ -14,7 +14,7 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | | [`03-nanochat-fr`](./decoder-from-scratch/03-nanochat-fr.ipynb) — les scripts de nanochat (Karpathy) pour pré-entraîner un *base model* français généraliste sur FineWeb‑2 (CPU ou GPU) | ✅ |
 | [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
 | [`decoder-finetuning/`](./decoder-finetuning/) | [`01-nanochat-cpt-service-public`](./decoder-finetuning/01-nanochat-cpt-service-public.ipynb) — pré-entraînement continu du modèle nanochat sur Service-Public.fr : apprentissage du domaine, oubli, rejeu | ✅ |
-| | `02-nanochat-sft` — fine-tuning supervisé (SFT) pour obtenir un assistant | 🔜 |
+| | [`02-nanochat-sft-service-public`](./decoder-finetuning/02-nanochat-sft-service-public.ipynb) — fine-tuning supervisé (SFT) sur 20 000 questions-réponses : format de conversation, masque de perte, assistant | ✅ |
 | [`systemone-models/`](./systemone-models/) | `01-decision-transformer` — modèles de décision | 🔜 |
 
 ## Par où commencer ?
