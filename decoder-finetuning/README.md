@@ -30,6 +30,7 @@
    - 3.4 [Packing](#34-packing)
    - 3.5 [L'expérience : partir du généraliste ou du spécialisé ?](#35-lexpérience--partir-du-généraliste-ou-du-spécialisé-)
    - 3.6 [Utiliser le modèle et limites](#36-utiliser-le-modèle-et-limites)
+   - 3.7 [Résultats obtenus](#37-résultats-obtenus)
 4. [Glossaire](#4-glossaire)
 5. [Références](#5-références)
 
@@ -170,6 +171,23 @@ NANOCHAT_BASE_DIR=../nanochat_runs python -m scripts.chat_cli -i sft -g fr_d6_sp
 ```
 
 **Limites** : avec ~23 M de paramètres « de calcul », le modèle répond au bon format et avec le bon vocabulaire, mais **invente** souvent les faits (délais, montants, organismes). Un assistant fiable s'appuierait sur la **recherche documentaire** (RAG) et sur un modèle bien plus grand. Pistes proposées dans le notebook : SFT sans masque, SFT avec un extrait de fiche dans la question, LoRA.
+
+### 3.7 Résultats obtenus
+
+Exécution sur un NVIDIA A2 : 19 636 conversations d'entraînement (4,8 M tokens, dont 4,3 M supervisés), *packing* en 5 426 lignes de 1 024 tokens (remplissage 86 %), 339 itérations par SFT (2 époques), environ 1 minute d'entraînement chacun.
+
+| Point de départ | bpb des réponses avant SFT | après SFT |
+|---|---|---|
+| généraliste (`fr_d6`, notebook 03) | 0,642 | 0,421 |
+| spécialisé avec rejeu (`fr_d6_sp_rejeu`, notebook 01) | **0,577** | **0,406** |
+
+- **Le pré-entraînement continu aide**, mais l'écart se resserre : 0,065 bpb avant le SFT, 0,015 après. Les 4,3 M tokens de réponses sont eux-mêmes du texte du domaine : le SFT rattrape une partie de ce que le pré-entraînement continu avait appris.
+- **Le format s'apprend en quelques dizaines d'itérations** : dès le step 25, les deux modèles ont perdu l'essentiel de leur écart au format ; la suite améliore lentement le contenu.
+- **Avant le SFT**, le modèle spécialisé ne sait pas quoi faire des tokens de conversation : il répète la question, ou se met à écrire un message de forum (« Bonjour à tous, j'ai un problème avec la perte de ma carte grise… »).
+- **Après le SFT**, les réponses ont le style des réponses de GPT du jeu de données (« Pour faire une demande de passeport, il est nécessaire de suivre certaines démarches administratives. Tout d'abord… ») et le vocabulaire du domaine (ANTS, préfecture, mairie, Caisse d'allocations familiales). Le modèle spécialisé est un peu plus précis (perte de carte grise : préfecture et sous-préfecture), mais **les deux inventent** : un congé de maternité de « 8 jours », une demande de passeport « par courrier recommandé », un extrait d'acte de naissance envoyé à la « maison départementale des personnes handicapées ». On observe aussi des boucles de répétition (« à temps partiel, à temps partiel… »).
+- **Le modèle sait s'arrêter**, mais tard : les réponses du jeu de données font ~300 tokens, et les générations coupées à 150 tokens dans le notebook ne vont pas jusqu'au `<|assistant_end|>`.
+
+**Une piste offerte par le jeu de données.** La colonne `prompt` contient, pour chaque question, les **extraits de fiches** que GPT avait reçus pour rédiger sa réponse (« Voici plusieurs références sur un même thème… »). On peut donc refaire le SFT en mettant ces extraits dans le message de l'utilisateur : le modèle apprend alors à **répondre à partir d'un document fourni** plutôt que de mémoire, c'est-à-dire le principe du RAG.
 
 ---
 
