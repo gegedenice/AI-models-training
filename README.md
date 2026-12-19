@@ -15,6 +15,7 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
 | [`decoder-finetuning/`](./decoder-finetuning/) | [`01-nanochat-cpt-service-public`](./decoder-finetuning/01-nanochat-cpt-service-public.ipynb) — pré-entraînement continu du modèle nanochat sur Service-Public.fr : apprentissage du domaine, oubli, rejeu | ✅ |
 | | [`02-nanochat-sft-service-public`](./decoder-finetuning/02-nanochat-sft-service-public.ipynb) — fine-tuning supervisé (SFT) sur 20 000 questions-réponses : format de conversation, masque de perte, assistant | ✅ |
+| | [`03-nanochat-sft-rag-service-public`](./decoder-finetuning/03-nanochat-sft-rag-service-public.ipynb) — SFT avec contexte : répondre à partir d'extraits de fiches retrouvés par un moteur de recherche (RAG, méthode RAFT) | ✅ |
 | [`systemone-models/`](./systemone-models/) | `01-decision-transformer` — modèles de décision | 🔜 |
 
 ## Par où commencer ?
