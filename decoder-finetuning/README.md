@@ -243,6 +243,8 @@ On mesure le bpb des **mêmes réponses de référence**, pour le modèle du not
 
 Pour que la comparaison soit juste, la validation ne garde que les questions qui tiennent dans le contexte **dans toutes les conditions**.
 
+Autre précaution, plus importante encore : la validation reprend **exactement les questions de validation du notebook 02** (même nettoyage, même mélange aléatoire), et elles sont exclues de l'entraînement. Sinon, une partie des questions de validation aurait servi à entraîner le modèle du notebook 02, qui en aurait mémorisé les réponses : c'est une **fuite de données** (*data leakage*). Une première version du notebook tirait sa propre validation au hasard : le modèle du notebook 02 y obtenait 0,34 bpb sans contexte, contre 0,41 sur sa vraie validation, et paraissait meilleur que le modèle RAG avec le bon extrait. La règle générale : **on ne compare des modèles que sur des données qu'aucun d'eux n'a vues**.
+
 ### 4.5 Mesurer l'ancrage
 
 Sur quelques dizaines de questions, on génère une réponse avec chaque modèle et on calcule, par rapport aux extraits trouvés par le moteur :
