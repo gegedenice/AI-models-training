@@ -8,6 +8,7 @@
 |---|---|---|
 | [`01-nanochat-cpt-service-public.ipynb`](./01-nanochat-cpt-service-public.ipynb) | **Pré-entraînement continu** du modèle nanochat généraliste (notebook 03) sur les fiches Service-Public.fr : apprentissage du domaine, mesure de l'oubli, rejeu, comparaison avec le Llama spécialisé du notebook 02. | GPU (par défaut) ou CPU |
 | [`02-nanochat-sft-service-public.ipynb`](./02-nanochat-sft-service-public.ipynb) | **Fine-tuning supervisé (SFT)** sur ~20 000 questions-réponses Service-Public : format de conversation, masque de perte, *packing* ; SFT depuis le modèle généraliste et depuis le modèle spécialisé, pour mesurer ce qu'apporte le pré-entraînement continu. | GPU (par défaut) ou CPU |
+| [`03-nanochat-sft-rag-service-public.ipynb`](./03-nanochat-sft-rag-service-public.ipynb) | **SFT avec contexte (RAG)** : le modèle apprend à répondre à partir d'extraits de fiches fournis dans la question (méthode RAFT : bon extrait + distracteur) ; moteur de recherche TF‑IDF, évaluation dans quatre conditions, mesure de l'ancrage des réponses dans les sources. | GPU |
 
 **Prérequis** : avoir exécuté [`decoder-from-scratch/03-nanochat-fr.ipynb`](../decoder-from-scratch/03-nanochat-fr.ipynb), qui produit le code nanochat, le tokenizer et le checkpoint utilisés ici (dossier `decoder-from-scratch/nanochat_runs/`). Pour la comparaison de l'étape 5, le checkpoint et le tokenizer du notebook 02 sont aussi lus dans `decoder-from-scratch/`.
 
@@ -30,8 +31,15 @@
    - 3.4 [Packing](#34-packing)
    - 3.5 [L'expérience : partir du généraliste ou du spécialisé ?](#35-lexpérience--partir-du-généraliste-ou-du-spécialisé-)
    - 3.6 [Utiliser le modèle et limites](#36-utiliser-le-modèle-et-limites)
-4. [Glossaire](#4-glossaire)
-5. [Références](#5-références)
+   - 3.7 [Résultats obtenus](#37-résultats-obtenus)
+4. [Le notebook 03 : SFT avec contexte (RAG)](#4-le-notebook-03--sft-avec-contexte-rag)
+   - 4.1 [De la mémoire à la lecture](#41-de-la-mémoire-à-la-lecture)
+   - 4.2 [Le moteur de recherche](#42-le-moteur-de-recherche)
+   - 4.3 [Construire les exemples : bon extrait et distracteur](#43-construire-les-exemples--bon-extrait-et-distracteur)
+   - 4.4 [Évaluer : quatre conditions](#44-évaluer--quatre-conditions)
+   - 4.5 [Mesurer l'ancrage](#45-mesurer-lancrage)
+5. [Glossaire](#5-glossaire)
+6. [Références](#6-références)
 
 ---
 
@@ -171,9 +179,83 @@ NANOCHAT_BASE_DIR=../nanochat_runs python -m scripts.chat_cli -i sft -g fr_d6_sp
 
 **Limites** : avec ~23 M de paramètres « de calcul », le modèle répond au bon format et avec le bon vocabulaire, mais **invente** souvent les faits (délais, montants, organismes). Un assistant fiable s'appuierait sur la **recherche documentaire** (RAG) et sur un modèle bien plus grand. Pistes proposées dans le notebook : SFT sans masque, SFT avec un extrait de fiche dans la question, LoRA.
 
+### 3.7 Résultats obtenus
+
+Exécution sur un NVIDIA A2 : 19 636 conversations d'entraînement (4,8 M tokens, dont 4,3 M supervisés), *packing* en 5 426 lignes de 1 024 tokens (remplissage 86 %), 339 itérations par SFT (2 époques), environ 1 minute d'entraînement chacun.
+
+| Point de départ | bpb des réponses avant SFT | après SFT |
+|---|---|---|
+| généraliste (`fr_d6`, notebook 03) | 0,642 | 0,421 |
+| spécialisé avec rejeu (`fr_d6_sp_rejeu`, notebook 01) | **0,577** | **0,406** |
+
+- **Le pré-entraînement continu aide**, mais l'écart se resserre : 0,065 bpb avant le SFT, 0,015 après. Les 4,3 M tokens de réponses sont eux-mêmes du texte du domaine : le SFT rattrape une partie de ce que le pré-entraînement continu avait appris.
+- **Le format s'apprend en quelques dizaines d'itérations** : dès le step 25, les deux modèles ont perdu l'essentiel de leur écart au format ; la suite améliore lentement le contenu.
+- **Avant le SFT**, le modèle spécialisé ne sait pas quoi faire des tokens de conversation : il répète la question, ou se met à écrire un message de forum (« Bonjour à tous, j'ai un problème avec la perte de ma carte grise… »).
+- **Après le SFT**, les réponses ont le style des réponses de GPT du jeu de données (« Pour faire une demande de passeport, il est nécessaire de suivre certaines démarches administratives. Tout d'abord… ») et le vocabulaire du domaine (ANTS, préfecture, mairie, Caisse d'allocations familiales). Le modèle spécialisé est un peu plus précis (perte de carte grise : préfecture et sous-préfecture), mais **les deux inventent** : un congé de maternité de « 8 jours », une demande de passeport « par courrier recommandé », un extrait d'acte de naissance envoyé à la « maison départementale des personnes handicapées ». On observe aussi des boucles de répétition (« à temps partiel, à temps partiel… »).
+- **Le modèle sait s'arrêter**, mais tard : les réponses du jeu de données font ~300 tokens, et les générations coupées à 150 tokens dans le notebook ne vont pas jusqu'au `<|assistant_end|>`.
+
+**Une piste offerte par le jeu de données.** La colonne `prompt` contient, pour chaque question, les **extraits de fiches** que GPT avait reçus pour rédiger sa réponse (« Voici plusieurs références sur un même thème… »). On peut donc refaire le SFT en mettant ces extraits dans le message de l'utilisateur : le modèle apprend alors à **répondre à partir d'un document fourni** plutôt que de mémoire, c'est-à-dire le principe du RAG.
+
 ---
 
-## 4. Glossaire
+## 4. Le notebook 03 : SFT avec contexte (RAG)
+
+### 4.1 De la mémoire à la lecture
+
+| | SFT classique (notebook 02) | SFT avec contexte (notebook 03) |
+|---|---|---|
+| Message de l'utilisateur | la question | des extraits de fiches + la question |
+| Ce que le modèle apprend | répondre de mémoire | répondre en **lisant** les extraits |
+| Ce qu'il faut à l'utilisation | le modèle seul | le modèle **et un moteur de recherche** (RAG) |
+
+C'est une forme classique de SFT : les jeux d'instructions généraux contiennent des tâches avec contexte (le champ `input` d'Alpaca, la catégorie *closed QA* de Dolly), et des méthodes y sont consacrées, comme **RA-DIT** (Meta, 2023) et **RAFT** (2024). Recopier et reformuler une information présente dans le contexte est beaucoup plus facile que de la mémoriser : c'est ce qui rend le RAG efficace même avec un petit modèle.
+
+Le masque de perte ne change pas : seule la réponse est supervisée ; les extraits et la question sont lus, pas appris.
+
+### 4.2 Le moteur de recherche
+
+Les fiches Service-Public sont déjà découpées en **extraits** (*chunks*). Le notebook les indexe avec **TF‑IDF** (`scikit-learn`) : un mot pèse d'autant plus qu'il est fréquent dans l'extrait et rare dans l'ensemble. Pour une question, on renvoie les extraits dont le vecteur a le meilleur cosinus avec celui de la question.
+
+On mesure d'abord le **recall@k** : la part des questions pour lesquelles un extrait d'une des fiches sources (colonne `urls_contexts` du jeu de questions) figure parmi les *k* premiers résultats. C'est le plafond du système : un passage non retrouvé ne peut pas être lu.
+
+Les systèmes réels utilisent plutôt des **embeddings denses** (le jeu Service-Public fournit des vecteurs `bge-m3`), souvent combinés à TF‑IDF ou BM25 : c'est une des pistes proposées.
+
+### 4.3 Construire les exemples : bon extrait et distracteur
+
+Pour chaque question du jeu de données :
+- **bon extrait** (*oracle*) : parmi les extraits de la première fiche source, celui qui ressemble le plus à la question et à la réponse ;
+- **distracteur** : l'extrait le mieux classé par le moteur pour la question qui appartient à **une autre fiche**. Il parle du même sujet sans contenir la réponse.
+
+Les deux sont présentés dans un ordre aléatoire (méthode RAFT). Chaque extrait est limité à 280 tokens : avec deux extraits, il reste ~400 tokens pour la question et la réponse dans le contexte de 1 024 tokens. Les exemples trop longs sont écartés, et les questions dont la fiche source a disparu depuis 2023 aussi.
+
+Le SFT part du même modèle que le notebook 02 (`fr_d6_sp_rejeu`), avec les mêmes réglages ; il est sauvegardé dans `chatsft_checkpoints/fr_d6_sp_rejeu_sft_rag`.
+
+### 4.4 Évaluer : quatre conditions
+
+On mesure le bpb des **mêmes réponses de référence**, pour le modèle du notebook 02 et celui du notebook 03, dans quatre conditions :
+
+| Condition | Contexte fourni | Ce que ça teste |
+|---|---|---|
+| sans contexte | aucun | la mémoire |
+| oracle + distracteur | bon extrait + distracteur | la lecture, comme à l'entraînement |
+| mauvais extraits | distracteur + extrait au hasard | la résistance à un contexte trompeur |
+| moteur de recherche | les 2 premiers résultats TF‑IDF | le système RAG complet |
+
+Pour que la comparaison soit juste, la validation ne garde que les questions qui tiennent dans le contexte **dans toutes les conditions**.
+
+### 4.5 Mesurer l'ancrage
+
+Sur quelques dizaines de questions, on génère une réponse avec chaque modèle et on calcule, par rapport aux extraits trouvés par le moteur :
+- la part des **trigrammes** (suites de 3 mots) de la réponse présents dans les extraits ;
+- la part des **nombres** de la réponse (délais, montants…) présents dans les extraits ou la question. Un nombre absent des sources est probablement inventé.
+
+Le notebook surligne aussi, dans les réponses, les passages repris des extraits. Ces mesures sont grossières (une bonne reformulation ne reprend pas les mots), mais elles montrent clairement le changement de comportement.
+
+**Ce notebook demande le profil GPU** : le contexte de 256 tokens des modèles du profil CPU est trop court pour des extraits, une question et une réponse.
+
+---
+
+## 5. Glossaire
 
 | Terme | Définition |
 |---|---|
@@ -189,9 +271,14 @@ NANOCHAT_BASE_DIR=../nanochat_runs python -m scripts.chat_cli -i sft -g fr_d6_sp
 | **Données synthétiques** | données d'entraînement produites par un autre modèle (ici, des questions-réponses générées par GPT). |
 | **Distillation** | entraînement d'un petit modèle à imiter les sorties d'un plus grand. |
 | **RAG** | génération augmentée par la recherche : on fournit au modèle des documents pertinents dans sa requête. |
+| **Extrait (*chunk*)** | passage de quelques centaines de mots d'un document, unité de recherche en RAG. |
+| **TF‑IDF** | pondération des mots d'un texte : fréquents dans le texte, rares dans le corpus. Base des moteurs de recherche lexicaux. |
+| **Recall@k** | part des requêtes pour lesquelles un passage pertinent figure parmi les *k* premiers résultats. |
+| **Distracteur** | extrait proche du sujet mais qui ne contient pas la réponse, ajouté à l'entraînement pour apprendre au modèle à trier. |
+| **Ancrage** | fait qu'une réponse s'appuie sur les sources fournies plutôt que sur la mémoire du modèle. |
 | **LoRA** | méthode de fine-tuning qui n'apprend qu'une correction de faible rang des matrices, au lieu de les modifier entièrement. |
 
-## 5. Références
+## 6. Références
 
 - Gururangan et al., 2020, *Don't Stop Pretraining: Adapt Language Models to Domains and Tasks*.
 - Gupta et al., 2023, *Continual Pre-Training of Large Language Models: How to (re)warm your model?*
@@ -199,6 +286,9 @@ NANOCHAT_BASE_DIR=../nanochat_runs python -m scripts.chat_cli -i sft -g fr_d6_sp
 - McCloskey & Cohen, 1989, *Catastrophic Interference in Connectionist Networks*.
 - Ouyang et al., 2022, *Training language models to follow instructions with human feedback* (InstructGPT : SFT puis RLHF).
 - Zhou et al., 2023, *LIMA: Less Is More for Alignment*.
+- Lin et al., 2023, *RA-DIT: Retrieval-Augmented Dual Instruction Tuning*.
+- Zhang et al., 2024, *RAFT: Adapting Language Model to Domain Specific RAG*.
+- Lewis et al., 2020, *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*.
 - AgentPublic, [*sp_questions_corpus*](https://huggingface.co/datasets/AgentPublic/sp_questions_corpus).
 - Hu et al., 2021, *LoRA: Low-Rank Adaptation of Large Language Models*.
 - A. Karpathy, [nanochat](https://github.com/karpathy/nanochat).
