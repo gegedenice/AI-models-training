@@ -255,6 +255,31 @@ Le notebook surligne aussi, dans les réponses, les passages repris des extraits
 
 **Ce notebook demande le profil GPU** : le contexte de 256 tokens des modèles du profil CPU est trop court pour des extraits, une question et une réponse.
 
+### 4.6 Résultats obtenus
+
+Exécution sur un NVIDIA A2 : 34 814 extraits issus de 3 563 fiches ; 20 393 questions dont une fiche source existe encore. Validation : 983 questions (celles du notebook 02) ; entraînement : 19 322 exemples, *packés* en 16 314 lignes (en pratique un exemple par ligne), 1 020 itérations (2 époques), **moins de 3 minutes**.
+
+**Le moteur de recherche** est le maillon faible : un extrait d'une des fiches sources n'est en tête des résultats que pour 38 % des questions.
+
+| *k* | 1 | 2 | 5 | 10 |
+|---|---|---|---|---|
+| recall@k | 37,8 % | 48,3 % | 62,1 % | 72,1 % |
+
+**bpb des réponses de référence** selon ce qu'on donne au modèle :
+
+| Modèle | sans contexte | bon extrait + distracteur | mauvais extraits | moteur de recherche |
+|---|---|---|---|---|
+| SFT sans contexte (notebook 02) | 0,405 | 0,403 | 0,420 | 0,413 |
+| SFT avec contexte (notebook 03) | 0,422 | **0,383** | 0,415 | 0,402 |
+
+- **Le modèle du notebook 03 lit les extraits** : avec le bon extrait, il passe de 0,422 à 0,383 ; c'est le meilleur score du tableau. Celui du notebook 02 n'en tire rien (0,405 → 0,403) : savoir **utiliser** un document fourni est une compétence qui s'apprend.
+- **Les mauvais extraits ne le trompent pas beaucoup** (0,415, à peine moins bien que sans contexte) : les distracteurs de l'entraînement ont joué leur rôle.
+- **Sans contexte, il est un peu moins bon** que le modèle du notebook 02 (0,422 contre 0,405) : il a appris à s'appuyer sur les extraits plutôt qu'à mémoriser.
+- **Avec le moteur de recherche** (0,402), le gain sur le notebook 02 reste faible : une fois sur deux, le bon extrait n'est pas trouvé. Améliorer la recherche est le levier principal.
+- **Le gain reste modeste en valeur absolue** : les réponses de référence ont été écrites par GPT à partir de trois fiches entières, dont deux extraits de 280 tokens ne couvrent qu'une partie.
+
+**Les générations** reprennent davantage les sources (7 % de trigrammes repris, contre 3 % pour le notebook 02), avec le vocabulaire exact des extraits (« s'absenter pour participer à une campagne électorale », « reconnaissance du caractère professionnel de l'accident »). Mais un modèle de 6 couches **recopie mal** : il tourne en boucle sur la même phrase, mélange les sujets (un « règlement de copropriété » dans une question de droit du travail) et invente toujours. La part de nombres sourcés (14 %, sur 40 questions seulement) ne montre pas d'amélioration : ces modèles sont trop petits pour reporter fidèlement un délai ou un montant. Le SFT avec contexte change le **comportement** (aller chercher dans les extraits) ; la **fidélité** demande un modèle plus gros.
+
 ---
 
 ## 5. Glossaire
