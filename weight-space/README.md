@@ -164,7 +164,7 @@ Qwen3.5 est hybride : 18 couches d'attention linéaire (*Gated DeltaNet*) et 6 d
 
 $$\text{logit}(\text{Wait}) - \text{logit}(\text{Okay}) = \frac{\delta \cdot h}{\text{rms}(h)}, \qquad \delta = g \odot (u_{\text{Wait}} - u_{\text{Okay}})$$
 
-avec $u$ les lignes de la matrice des embeddings (partagée avec la sortie) et $g$ le gain de la normalisation finale. Comme $h$ est une somme, cette préférence se découpe exactement en une part par bloc : c'est l'**attribution directe aux logits** (Elhage et al., 2021). Le notebook capture les 48 sorties avec des *hooks*, vérifie que la somme des parts redonne l'écart réel, et désigne le bloc qui pousse le plus vers « Wait » (attendu : le MLP de la dernière couche). $\delta$ est aussi la **direction** qu'on va retirer.
+avec $u$ les lignes de la matrice des embeddings (partagée avec la sortie) et $g$ le gain de la normalisation finale. Comme $h$ est une somme, cette préférence se découpe exactement en une part par bloc : c'est l'**attribution directe aux logits** (Elhage et al., 2021). Le notebook capture les 48 sorties avec des *hooks*, vérifie que la somme des parts redonne l'écart réel, et désigne le bloc qui pousse le plus vers « Wait » (sur Qwen3.5-0.8B : le MLP de la couche 16, et non celui de la dernière couche, voir 3.8). $\delta$ est aussi la **direction** qu'on va retirer.
 
 ### 3.4 L'édition
 
@@ -172,7 +172,7 @@ $$W' = (I - \alpha\, d d^\top)\, W, \qquad y' = y - \alpha\,(d^\top y)\,d$$
 
 La composante de la sortie le long de $d$ est multipliée par $1 - \alpha$ ; tout le reste est inchangé. $\alpha = 1$ **retire** la direction (projection orthogonale, l'*abliteration* d'Arditi et al., 2024), $\alpha = 2$ l'**inverse**, $\alpha = 6$ l'inverse en l'amplifiant. La modification est de **rang 1** : une matrice de 3,7 M de nombres, déterminée par 4 600.
 
-Le notebook vérifie cette géométrie sur un vrai passage, puis montre qu'un *hook* de *steering* qui projette la sortie du bloc donne exactement les mêmes logits : graver la direction dans les poids, c'est rendre ce *hook* permanent. Différence avec le *steering* classique (ajouter un vecteur constant) : l'orthogonalisation n'agit que proportionnellement à ce que le bloc écrit le long de $d$.
+Le notebook vérifie cette géométrie sur un vrai passage, puis montre qu'un *hook* de *steering* qui projette la sortie du bloc donne les mêmes logits, aux arrondis bfloat16 près : graver la direction dans les poids, c'est rendre ce *hook* permanent. Différence avec le *steering* classique (ajouter un vecteur constant) : l'orthogonalisation n'agit que proportionnellement à ce que le bloc écrit le long de $d$.
 
 ### 3.5 Régler la force sans générer
 
@@ -184,7 +184,55 @@ Mêmes problèmes, même graine, pour α = 1 et α = 6, **avec et sans raisonnem
 
 ### 3.7 Protocole et durée
 
-Problèmes de MATH-500 de niveau 1 à 3 (64 sur GPU), réponses limitées à 4 096 tokens avec raisonnement et 1 536 sans (les études publiées vont jusqu'à 16 384 ou 32 768), correction automatique approximative (dernière expression `\boxed{}` normalisée). Avec 64 problèmes, un score a une incertitude de ±6 à 8 points. Environ une heure sur un NVIDIA A2, dont l'essentiel en génération ; le paquet optionnel `flash-linear-attention` accélère les couches DeltaNet. Le profil CPU ne sert qu'à vérifier le code.
+Problèmes de MATH-500 de niveau 1 à 3 (64 sur GPU), réponses limitées à 4 096 tokens avec raisonnement et 1 536 sans (les études publiées vont jusqu'à 16 384 ou 32 768), correction automatique approximative (dernière expression `\boxed{}` normalisée). Avec 64 problèmes, un score a une incertitude de ±6 à 8 points. Environ 30 minutes sur un NVIDIA A2, dont 22 de génération (5,5 min avec raisonnement, 2 min sans, 7,2 min par force éditée). Les paquets optionnels `flash-linear-attention` et `causal-conv1d` accélèrent les couches DeltaNet ; sans eux, transformers affiche un avertissement et utilise une version PyTorch, plus lente mais exacte. Le profil CPU ne sert qu'à vérifier le code.
+
+### 3.8 Résultats obtenus
+
+Exécution sur un NVIDIA A2, 64 problèmes.
+
+**Le défaut.** Sans raisonnement, le modèle répond juste à 50 % des problèmes (l'article de WSP-Harness mesure 46,0 % sur les 500). Avec raisonnement, 2 % seulement : 62 raisonnements sur 64 atteignent la limite de 4 096 tokens, avec en moyenne **42 « Wait » par réponse**. Les « Wait » ouvrent des **lignes**, pas des paragraphes (1,2 % des débuts de paragraphe seulement) : le décompte des paragraphes était un mauvais instrument pour voir la boucle.
+
+**Le diagnostic.** Aux 131 positions analysées, le modèle préfère « Wait » à « Okay » de 7,65 logits ; la somme des parts des blocs donne 7,64 (décomposition exacte). Les 15 premières couches ne décident presque rien. Les blocs principaux :
+
+| bloc | part (logits) |
+|---|---|
+| MLP 16 | **+3,28** (cible) |
+| MLP 21 | +1,66 |
+| attention 23 | +1,65 |
+| MLP 18 | +0,76 |
+| MLP 22 | **−3,71** (pousse vers « Okay ») |
+
+La cible n'est **pas** celle de WSP-Harness (MLP 23, ici +0,4) : leur direction est mesurée sur les activations, la nôtre lue dans les embeddings, et l'attribution directe ne voit que les effets directs. Le long d'un raisonnement, le MLP 16 écrit vers « Wait » par à-coups, avec des pics nets aux relances.
+
+**L'édition.** `layers.16.mlp.down_proj`, 0,43 % des poids, rang 1, taille relative 3,1 % × α. Géométrie vérifiée : $c'/c = 0, -1, -5$ pour α = 1, 2, 6, partie orthogonale inchangée à 0,3 % près (arrondi bfloat16). Le *hook* équivalent donne les mêmes logits à 0,024 près, pour un effet de 0,150 (deux arrondis bfloat16 différents).
+
+**La force, sans générer.**
+
+| α | P(Wait) aux relances | P(Okay) | KL raisonnements | KL textes neutres |
+|---|---|---|---|---|
+| 0 | 38,4 % | 0,1 % | 0 | 0 |
+| 1 | 32,0 % | 0,5 % | 0,001 | 0,0005 |
+| 2 | 25,3 % | 1,8 % | 0,005 | 0,0007 |
+| 4 | 13,9 % | 12,6 % | 0,030 | 0,0012 |
+| 6 | 8,8 % | 33,0 % | 0,082 | 0,0020 |
+| 8 | 7,0 % | 50,2 % | 0,151 | 0,0033 |
+
+Retirer (α = 1) ne suffit pas, il faut inverser. Les textes neutres ne bougent presque pas (KL 40 fois plus faible que sur les raisonnements).
+
+**La génération.**
+
+| modèle | mode | justes | terminées | tokens | « Wait » / réponse |
+|---|---|---|---|---|---|
+| original | raisonnement | 2 % | 2 % | 4 044 | 42,0 |
+| α = 1 | raisonnement | 0 % | 0 % | 4 096 | 26,0 |
+| α = 6 | raisonnement | 6 % | 8 % | 3 999 | 0,9 |
+| original | direct | 50 % | 73 % | 800 | 0,4 |
+| α = 1 | direct | 55 % | 77 % | 790 | 0,3 |
+| α = 6 | direct | 48 % | 78 % | 806 | 0,0 |
+
+Réponses réparées / cassées : α = 6 avec raisonnement 4 / 1 ; sans raisonnement 5 / 6 (le bruit).
+
+**Ce qu'il faut en retenir.** L'édition réussit **mécaniquement** (le mot « Wait » passe de 42 à 0,9 par réponse) et échoue **fonctionnellement** : les raisonnements ne finissent toujours pas, le modèle revérifie avec d'autres mots. L'article de WSP-Harness fait le même constat dans un test court comparable (48 problèmes, 4 096 tokens : « did not get the model out of its loops ») ; son 35,7 % est mesuré avec 32 768 tokens, et ses meilleures réparations agissent sur l'**état** de boucle (un neurone à seuil, une correction dans l'attention de la couche 15), pas sur le mot. Effets de bord invisibles à notre échelle : mode direct dans le bruit, dialogues intacts (88 % contiennent « Wait » pour α = 0, 1 et 6). Mais 64 problèmes ne permettent pas d'exclure le coût de 4,7 points mesuré par l'article.
 
 ---
 
