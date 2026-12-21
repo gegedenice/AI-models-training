@@ -16,8 +16,8 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | [`decoder-finetuning/`](./decoder-finetuning/) | [`01-nanochat-cpt-service-public`](./decoder-finetuning/01-nanochat-cpt-service-public.ipynb) — pré-entraînement continu du modèle nanochat sur Service-Public.fr : apprentissage du domaine, oubli, rejeu | ✅ |
 | | [`02-nanochat-sft-service-public`](./decoder-finetuning/02-nanochat-sft-service-public.ipynb) — fine-tuning supervisé (SFT) sur 20 000 questions-réponses : format de conversation, masque de perte, assistant | ✅ |
 | | [`03-nanochat-sft-rag-service-public`](./decoder-finetuning/03-nanochat-sft-rag-service-public.ipynb) — SFT avec contexte : répondre à partir d'extraits de fiches retrouvés par un moteur de recherche (RAG, méthode RAFT) | ✅ |
-| [`weight-space/`](./weight-space/) | [`01-arithmetique-de-taches-nanochat`](./weight-space/01-arithmetique-de-taches-nanochat.ipynb) — modifier un modèle sans entraînement : vecteurs de tâche, interpolation, négation, addition, fusion (TIES, DARE), symétrie de permutation, lien avec LoRA | 🧪 |
-| | `02-orthogonalisation` — graver (ou effacer) une direction de l'espace des activations dans les poids | 🔜 |
+| [`weight-space/`](./weight-space/) | [`01-arithmetique-de-taches-nanochat`](./weight-space/01-arithmetique-de-taches-nanochat.ipynb) — modifier un modèle sans entraînement : vecteurs de tâche, interpolation, négation, addition, fusion (TIES, DARE), symétrie de permutation, lien avec LoRA | ✅ |
+| | [`02-orthogonalisation-qwen35`](./weight-space/02-orthogonalisation-qwen35.ipynb) — graver une direction dans les poids : réparer les boucles de raisonnement de Qwen3.5-0.8B par une mise à jour de rang 1 | 🧪 |
 | | `03-edition-de-faits-rome` — réécrire un fait par une mise à jour de rang 1 | 🔜 |
 | | `04-chirurgie` — supprimer des couches, des têtes, des rangs | 🔜 |
 | | `05-poids-ecrits-a-la-main` — construire un transformer en écrivant ses matrices | 🔜 |
