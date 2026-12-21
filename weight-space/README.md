@@ -91,7 +91,58 @@ Particularité de nanochat : l'optimiseur **Muon** orthogonalise ses mises à jo
 
 ### 2.8 Durée
 
-Tout se passe en inférence. Sur GPU (A2), l'essentiel du temps va au chargement des données et aux ~60 évaluations : une dizaine de minutes. Sur CPU, le notebook utilise les modèles `fr_d4` ; l'évaluation avec contexte est désactivée (contexte de 256 tokens trop court).
+Tout se passe en inférence. Sur GPU (A2), l'essentiel du temps va au chargement des données (TF‑IDF compris) ; les évaluations sont très rapides (6 modèles en 8 secondes). Sur CPU, le notebook utilise les modèles `fr_d4` ; l'évaluation avec contexte est désactivée (contexte de 256 tokens trop court).
+
+### 2.9 Résultats obtenus
+
+Exécution sur un NVIDIA A2, famille `fr_d6` (73,5 M de poids par modèle).
+
+**Les vecteurs de tâche.** Chaque *fine-tuning* a déplacé les poids de 9 à 15 % de leur norme, inégalement : 18 à 32 % pour les matrices des blocs, 19 à 68 % pour le `lm_head`, 8 à 13 % pour les embeddings. Le rejeu retient surtout le `lm_head` (43 % de déplacement sans rejeu, 19 % avec).
+
+| Cosinus (tous les poids) | τ domaine | τ domaine+rejeu | τ SFT généraliste | τ SFT | τ RAG |
+|---|---|---|---|---|---|
+| τ domaine | 1 | 0,63 | 0,18 | 0,07 | 0,05 |
+| τ domaine+rejeu | | 1 | 0,15 | 0,03 | 0,02 |
+| τ SFT généraliste | | | 1 | **0,72** | 0,46 |
+| τ SFT | | | | 1 | 0,55 |
+
+Deux SFT sur les mêmes données, partis de deux points différents, sont alignés (0,72). Le SFT fait depuis le généraliste a aussi appris un peu du domaine (0,18 avec `τ domaine`) ; celui fait depuis le modèle spécialisé, presque pas (0,03 à 0,07).
+
+**La symétrie de permutation.** Le jumeau permuté est à 0,6 % de distance et a le même bpb ; la moyenne des deux monte à 1,56 bpb (contre 1,11). Le descendant `domaine+rejeu` est 25 fois plus loin, et le chemin vers lui est lisse, avec même un minimum à mi-chemin (1,06). Ce n'est pas la distance qui compte, c'est la direction.
+
+**Interpoler, extrapoler, soustraire** (le long de `τ domaine`) :
+
+| α | −1 | −0,5 | 0 | 0,25 | 0,5 | 0,75 | 1 | 1,25 | 1,5 |
+|---|---|---|---|---|---|---|---|---|---|
+| bpb Service-Public | 3,93 | 1,36 | 0,82 | 0,68 | 0,58 | 0,52 | **0,50** | 0,52 | 0,60 |
+| bpb FineWeb‑2 | 4,30 | 1,45 | 1,11 | **1,10** | 1,14 | 1,22 | 1,33 | 1,49 | 1,70 |
+
+- un quart du chemin donne 40 % du gain sur le domaine, sans oubli ;
+- extrapoler ne rapporte rien : le *fine-tuning* s'est arrêté au fond de la vallée ;
+- soustraire détruit le modèle sur les deux tableaux ;
+- une direction au hasard de même norme abîme peu (0,98 sur le domaine à α = 1) : c'est la direction de τ qui fait tout ;
+- l'interpolation ne remplace pas le rejeu : pour 0,52 sur le domaine, elle paie 1,22 en généraliste, contre 1,08 pour le modèle entraîné avec rejeu.
+
+**Additionner** `τ SFT généraliste` et `τ domaine+rejeu` : le meilleur réglage est λ = 0,5 (domaine 0,68, réponses 0,435, contre 0,79 et 0,419 sans le domaine) ; à λ = 1, tout se dégrade (0,71 et 0,51). Le modèle entraîné dans l'ordre reste meilleur (0,63 et 0,405). Les deux vecteurs se recouvrent en partie, et la somme compte cette part deux fois.
+
+**Fusionner SFT et SFT RAG** (bpb des réponses) :
+
+| Modèle | sans contexte | avec contexte |
+|---|---|---|
+| parent (`domaine+rejeu`) | 0,577 | 0,558 |
+| SFT (entraîné) | **0,405** | 0,401 |
+| SFT RAG (entraîné) | 0,423 | **0,381** |
+| **moyenne** | **0,408** | **0,381** |
+| arithmétique λ = 0,7 | 0,429 | 0,400 |
+| arithmétique λ = 1 | 0,546 | 0,512 |
+| TIES (20 %, λ = 1) | 0,450 | 0,420 |
+| DARE (90 %) + moyenne | 0,989 | 0,988 |
+
+La simple moyenne donne un modèle aussi bon que chacun des deux dans sa spécialité. La somme compte deux fois leur partie commune (cosinus 0,55). TIES et DARE font moins bien : ils supposent des vecteurs redondants, ce que les nôtres ne sont pas. DARE seul sur `τ SFT` le montre : supprimer 90 % des coordonnées donne un modèle pire que le parent (1,107 contre 0,577).
+
+**Compresser.** Le spectre des déplacements est indiscernable de celui d'une matrice aléatoire : aucune structure de faible rang, effet de l'optimiseur Muon. Tronquer `τ SFT` au rang 64 (25 % des nombres des blocs) garde 78 % du gain du SFT, au rang 1 encore 46 %, mais les embeddings et le `lm_head`, non tronqués, expliquent sans doute l'essentiel de ce dernier chiffre.
+
+**Conclusion.** Interpoler et moyenner des *fine-tunings* frères marche très bien ; extrapoler, soustraire, additionner des vecteurs qui se recouvrent, TIES et DARE marchent mal. Ces recettes ont été mises au point sur de grands modèles fine-tunés avec Adam : la taille du modèle et l'optimiseur changent beaucoup leur efficacité.
 
 ---
 
