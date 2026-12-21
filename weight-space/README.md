@@ -7,7 +7,7 @@ On repart de la famille de modèles nanochat produite par [`decoder-from-scratch
 | Notebook | Intervention | Modèles |
 |---|---|---|
 | [`01-arithmetique-de-taches-nanochat`](./01-arithmetique-de-taches-nanochat.ipynb) | additionner, soustraire, interpoler, fusionner des modèles entiers | famille nanochat `fr_d6` |
-| `02-orthogonalisation` *(à venir)* | ajouter ou retirer **une direction** de l'espace des activations, gravée dans les poids | petit modèle instruct |
+| [`02-orthogonalisation-qwen35`](./02-orthogonalisation-qwen35.ipynb) | retirer ou inverser **une direction** de ce qu'écrit un bloc, par une mise à jour de rang 1 : réparer les boucles de raisonnement | Qwen3.5-0.8B |
 | `03-edition-de-faits-rome` *(à venir)* | réécrire un fait par une mise à jour de **rang 1** d'une couche MLP | GPT‑2 / Llama |
 | `04-chirurgie` *(à venir)* | supprimer des couches, des têtes, des neurones, des rangs | nanochat, Llama |
 | `05-poids-ecrits-a-la-main` *(à venir)* | construire un petit transformer en écrivant chaque matrice | transformer jouet |
@@ -146,7 +146,49 @@ La simple moyenne donne un modèle aussi bon que chacun des deux dans sa spécia
 
 ---
 
-## 3. Glossaire
+## 3. Le notebook 02 : graver une direction dans les poids
+
+### 3.1 Le cas d'étude
+
+Qwen3.5-0.8B peut raisonner avant de répondre (`enable_thinking=True`). Sur des problèmes de mathématiques, son raisonnement tourne souvent en rond : il se relance par « Wait, … » jusqu'à la limite de tokens, sans jamais répondre, alors que les réponses qui aboutissent sont presque toujours justes. Sans raisonnement, le même modèle résout une bonne partie des problèmes : la capacité existe, la boucle l'empêche de s'exprimer.
+
+C'est le cas d'étude du *weight-space programming* (Takehi et al., MIT CSAIL, 2026) : un agent IA lit les poids et les modifie à la main. Dans WSP-Harness (J. Pacifico, 2026), une réparation tient en une ligne : `W' = W − 6 d (dᵀW)` sur la matrice de sortie du MLP de la dernière couche, avec `d` la direction « Wait contre Okay ». Le notebook refait ce raisonnement pas à pas.
+
+### 3.2 Qui écrit dans le flux résiduel
+
+Qwen3.5 est hybride : 18 couches d'attention linéaire (*Gated DeltaNet*) et 6 d'attention complète, chacune suivie d'un MLP SwiGLU. Mais la forme du calcul est celle de tous les transformers : chaque bloc lit le **flux résiduel** et y **ajoute** sa sortie, par une **matrice de sortie** (`out_proj`, `o_proj` ou `down_proj`). Le vecteur final est la somme de l'embedding et des 48 contributions.
+
+### 3.3 Le diagnostic : l'attribution directe aux logits
+
+À une position où le modèle écrit « Wait », la préférence pour « Wait » contre « Okay » vaut :
+
+$$\text{logit}(\text{Wait}) - \text{logit}(\text{Okay}) = \frac{\delta \cdot h}{\text{rms}(h)}, \qquad \delta = g \odot (u_{\text{Wait}} - u_{\text{Okay}})$$
+
+avec $u$ les lignes de la matrice des embeddings (partagée avec la sortie) et $g$ le gain de la normalisation finale. Comme $h$ est une somme, cette préférence se découpe exactement en une part par bloc : c'est l'**attribution directe aux logits** (Elhage et al., 2021). Le notebook capture les 48 sorties avec des *hooks*, vérifie que la somme des parts redonne l'écart réel, et désigne le bloc qui pousse le plus vers « Wait » (attendu : le MLP de la dernière couche). $\delta$ est aussi la **direction** qu'on va retirer.
+
+### 3.4 L'édition
+
+$$W' = (I - \alpha\, d d^\top)\, W, \qquad y' = y - \alpha\,(d^\top y)\,d$$
+
+La composante de la sortie le long de $d$ est multipliée par $1 - \alpha$ ; tout le reste est inchangé. $\alpha = 1$ **retire** la direction (projection orthogonale, l'*abliteration* d'Arditi et al., 2024), $\alpha = 2$ l'**inverse**, $\alpha = 6$ l'inverse en l'amplifiant. La modification est de **rang 1** : une matrice de 3,7 M de nombres, déterminée par 4 600.
+
+Le notebook vérifie cette géométrie sur un vrai passage, puis montre qu'un *hook* de *steering* qui projette la sortie du bloc donne exactement les mêmes logits : graver la direction dans les poids, c'est rendre ce *hook* permanent. Différence avec le *steering* classique (ajouter un vecteur constant) : l'orthogonalisation n'agit que proportionnellement à ce que le bloc écrit le long de $d$.
+
+### 3.5 Régler la force sans générer
+
+Sur les raisonnements déjà générés (*teacher forcing*), pour α de 0 à 8 : la probabilité de « Wait » et d'« Okay » aux positions de relance, et la divergence KL entre le modèle original et le modèle édité, sur les raisonnements et sur des textes neutres (les solutions rédigées de MATH-500). Retirer la direction ne suffit pas, d'autres blocs poussent aussi vers « Wait » : il faut l'inverser. Mais plus α est grand, plus le modèle change ailleurs.
+
+### 3.6 Mesurer, dans les deux modes
+
+Mêmes problèmes, même graine, pour α = 1 et α = 6, **avec et sans raisonnement**. Le mode sans raisonnement n'a rien à réparer : tout changement y est un effet de bord. Le notebook compte les réponses réparées et cassées, pas seulement les scores. Enfin, une démonstration des effets de bord : le modèle édité écrit-il encore « Wait » dans un dialogue où on le lui demande ?
+
+### 3.7 Protocole et durée
+
+Problèmes de MATH-500 de niveau 1 à 3 (64 sur GPU), réponses limitées à 4 096 tokens avec raisonnement et 1 536 sans (les études publiées vont jusqu'à 16 384 ou 32 768), correction automatique approximative (dernière expression `\boxed{}` normalisée). Avec 64 problèmes, un score a une incertitude de ±6 à 8 points. Environ une heure sur un NVIDIA A2, dont l'essentiel en génération ; le paquet optionnel `flash-linear-attention` accélère les couches DeltaNet. Le profil CPU ne sert qu'à vérifier le code.
+
+---
+
+## 4. Glossaire
 
 - **Espace des poids** : l'espace de tous les jeux de poids possibles d'une architecture ; un modèle y est un point.
 - **Vecteur de tâche** (*task vector*) : la différence entre les poids après et avant un *fine-tuning*.
@@ -158,8 +200,16 @@ La simple moyenne donne un modèle aussi bon que chacun des deux dans sa spécia
 - **Linear mode connectivity** : deux solutions sont reliées par un segment le long duquel la perte reste basse.
 - **SVD** (décomposition en valeurs singulières) : écriture d'une matrice comme somme de matrices de rang 1, rangées par importance.
 - **LoRA** : *fine-tuning* qui n'entraîne qu'un déplacement de faible rang $BA$ pour chaque matrice.
+- **Flux résiduel** : le vecteur qui représente un token tout au long du réseau ; chaque bloc y ajoute sa sortie.
+- **Matrice de sortie** : la matrice par laquelle un bloc écrit dans le flux résiduel (`down_proj`, `o_proj`, `out_proj`).
+- **Attribution directe aux logits** (*direct logit attribution*) : découpage d'un logit, ou d'un écart entre deux logits, en une part par bloc.
+- **Orthogonalisation** (*abliteration*) : modifier une matrice de sortie pour qu'elle ne puisse plus écrire le long d'une direction : $W' = (I - dd^\top)W$.
+- **Steering** : modifier les activations pendant l'inférence, avec un *hook*, pour orienter le comportement du modèle.
+- ***Teacher forcing*** : faire relire au modèle un texte existant pour mesurer ce qu'il prédit à chaque position, sans rien générer.
+- **Divergence KL** : mesure de l'écart entre deux distributions de probabilité ; 0 si elles sont identiques.
+- **Weight-space programming** : modifier directement les poids d'un modèle, à la main ou par un agent, sans entraînement.
 
-## 4. Références
+## 5. Références
 
 - G. Ilharco et al., *Editing Models with Task Arithmetic*, ICLR 2023.
 - M. Wortsman et al., *Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time*, ICML 2022.
@@ -171,3 +221,9 @@ La simple moyenne donne un modèle aussi bon que chacun des deux dans sa spécia
 - S. Ainsworth, J. Hayase, S. Srinivasa, *Git Re-Basin: Merging Models modulo Permutation Symmetries*, ICLR 2023.
 - E. Hu et al., *LoRA: Low-Rank Adaptation of Large Language Models*, 2021.
 - C. Goddard et al., *Arcee's MergeKit: A Toolkit for Merging Large Language Models*, 2024.
+- R. Takehi, J. Teoh, A. Zhang, O. Khattab, *Sparks of Weight-Space Programming*, MIT CSAIL, 2026.
+- J. Pacifico, *WSP-Harness: Fanning the Sparks of Weight-Space Programming*, 2026 (code : github.com/jpacifico/wsp-harness).
+- A. Arditi et al., *Refusal in Language Models Is Mediated by a Single Direction*, NeurIPS 2024.
+- N. Elhage et al., *A Mathematical Framework for Transformer Circuits*, Transformer Circuits Thread, 2021.
+- A. Turner et al., *Steering Language Models With Activation Engineering*, 2023.
+- Qwen Team, *Qwen3.5-0.8B*, 2026.
