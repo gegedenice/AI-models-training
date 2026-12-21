@@ -8,7 +8,7 @@ On repart de la famille de modèles nanochat produite par [`decoder-from-scratch
 |---|---|---|
 | [`01-arithmetique-de-taches-nanochat`](./01-arithmetique-de-taches-nanochat.ipynb) | additionner, soustraire, interpoler, fusionner des modèles entiers | famille nanochat `fr_d6` |
 | [`02-orthogonalisation-qwen35`](./02-orthogonalisation-qwen35.ipynb) | retirer ou inverser **une direction** de ce qu'écrit un bloc, par une mise à jour de rang 1 : réparer les boucles de raisonnement | Qwen3.5-0.8B |
-| `03-edition-de-faits-rome` *(à venir)* | réécrire un fait par une mise à jour de **rang 1** d'une couche MLP | GPT‑2 / Llama |
+| [`03-rome-reecrire-un-fait`](./03-rome-reecrire-un-fait.ipynb) | réécrire **un fait** (la tour Eiffel à Rome) par une mise à jour de **rang 1** d'une couche MLP : ROME | Qwen3.5-0.8B-Base |
 | `04-chirurgie` *(à venir)* | supprimer des couches, des têtes, des neurones, des rangs | nanochat, Llama |
 | `05-poids-ecrits-a-la-main` *(à venir)* | construire un petit transformer en écrivant chaque matrice | transformer jouet |
 
@@ -236,7 +236,57 @@ Réponses réparées / cassées : α = 6 avec raisonnement 4 / 1 ; sans raisonne
 
 ---
 
-## 4. Glossaire
+## 4. Le notebook 03 : réécrire un souvenir avec ROME
+
+### 4.1 L'idée en une phrase
+
+Un modèle « sait » que la tour Eiffel est à Paris. ROME (Meng et al., 2022) trouve **où** ce savoir est lu, puis modifie **une seule matrice** pour que le modèle croie qu'elle est à Rome. Pas de réentraînement : on modifie directement les poids.
+
+Le modèle est [Qwen3.5-0.8B-Base](https://huggingface.co/Qwen/Qwen3.5-0.8B-Base), la version de base (non conversationnelle) : il complète des phrases, ce qui permet de l'interroger simplement (« La tour Eiffel se trouve dans la ville de… »). Le fait à modifier est décrit dans une seule cellule (`FACT`) : on peut en choisir un autre.
+
+### 4.2 Localiser : une « IRM » du modèle
+
+À chaque mot, chaque couche transforme un vecteur (l'**état caché**) qui résume ce que le modèle a compris. Le ***causal tracing*** :
+1. on brouille les mots du sujet (« La tour Eiffel ») avec du bruit : le modèle ne sait plus de quoi on parle, « Paris » disparaît ;
+2. on remet **un seul** état caché propre (une couche, un mot) et on regarde si « Paris » revient.
+
+La carte obtenue montre où l'information est **lue** (au dernier mot du sujet, dans les couches du début et du milieu) et où elle est **utilisée** (au dernier mot de la phrase, dans les dernières couches). En ne réparant que les sorties des MLP, on choisit la couche à éditer.
+
+Mise en garde : cette carte dit où l'information circule, pas forcément le meilleur endroit pour la modifier (Hase et al., 2023).
+
+### 4.3 Comprendre : le MLP est un dictionnaire
+
+Un MLP **reconnaît** (ses neurones s'activent : c'est la **clé** $k$, 3 584 nombres) puis **écrit** (une matrice $W$ transforme la clé en une **valeur** $v = Wk$, 1 024 nombres, ajoutée au vecteur du mot). Au dernier mot de « La tour Eiffel », la clé représente la tour Eiffel, et la valeur apporte ce que le modèle sait d'elle (Geva et al., 2021). La clé est mesurée après plusieurs débuts de phrase, puis moyennée : on vérifie qu'elle change très peu d'un contexte à l'autre.
+
+### 4.4 Chercher la nouvelle valeur
+
+On cherche le vecteur $\delta$ à ajouter à la sortie du MLP pour que le modèle réponde « Rome » dans tous les contextes. C'est une petite optimisation, mais **sur un seul vecteur de 1 024 nombres** : les poids du modèle restent gelés. Deux garde-fous : $\delta$ reste petit, et « La tour Eiffel est… » garde la même suite (on change où elle est, pas ce qu'elle est).
+
+### 4.5 Écrire dans les poids
+
+On veut $W'$ tel que la clé de la tour Eiffel donne la nouvelle valeur : $W' k_* = W k_* + \delta$. Il suffit d'ajouter une matrice de **rang 1** :
+
+$$W' = W + \delta\,\frac{u^\top}{u^\top k_*}$$
+
+Le vecteur $u$ décide quelles **autres** clés sont touchées (une clé $k$ reçoit la fraction $u^\top k / u^\top k_*$ de la correction) :
+- **méthode naïve**, $u = k_*$ : la plus petite modification de $W$, mais toutes les clés qui ressemblent un peu à celle de la tour Eiffel en reçoivent une part ;
+- **ROME**, $u = C^{-1}k_*$, où $C$ résume les clés habituelles du MLP, mesurées sur des textes français ordinaires ([FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2)) : la correction évite les clés qu'on rencontre tout le temps.
+
+Toute l'édition tient dans deux vecteurs ($\delta$ et $u$) et se retire en une ligne.
+
+### 4.6 Vérifier
+
+- **Efficacité** : « Rome » est-il prédit, y compris pour des **reformulations** de la question ?
+- **Spécificité** : les **voisins** (le Louvre, l'Arc de triomphe) restent-ils à Paris ? Les **autres faits** (le Colisée, Big Ben) bougent-ils ? Que deviennent les prédictions sur des textes ordinaires (divergence KL) ?
+- **Cohérence** : la tour Eiffel est-elle maintenant en Italie ? Que raconte le modèle en texte libre ? C'est la limite connue de ces éditions : le modèle ne tire pas toujours les conséquences de son nouveau savoir.
+
+### 4.7 Durée
+
+Quelques minutes sur un NVIDIA A2 (le modèle est chargé en float32, pour que les petites modifications ne soient pas effacées par les arrondis). Le profil CPU ne sert qu'à vérifier le code.
+
+---
+
+## 5. Glossaire
 
 - **Espace des poids** : l'espace de tous les jeux de poids possibles d'une architecture ; un modèle y est un point.
 - **Vecteur de tâche** (*task vector*) : la différence entre les poids après et avant un *fine-tuning*.
@@ -256,8 +306,12 @@ Réponses réparées / cassées : α = 6 avec raisonnement 4 / 1 ; sans raisonne
 - ***Teacher forcing*** : faire relire au modèle un texte existant pour mesurer ce qu'il prédit à chaque position, sans rien générer.
 - **Divergence KL** : mesure de l'écart entre deux distributions de probabilité ; 0 si elles sont identiques.
 - **Weight-space programming** : modifier directement les poids d'un modèle, à la main ou par un agent, sans entraînement.
+- **Causal tracing** : brouiller l'entrée d'un modèle, puis restaurer un seul état interne à la fois, pour voir lequel suffit à retrouver la bonne réponse.
+- **Clé / valeur d'un MLP** : la clé est la liste des activations de ses neurones ; la valeur est ce que sa matrice de sortie en fait, et qu'elle ajoute au vecteur du mot.
+- **ROME** (*Rank-One Model Editing*) : modifier un fait en ajoutant une matrice de rang 1 à la matrice de sortie d'un MLP.
+- **MEMIT** : extension de ROME qui édite des milliers de faits à la fois, sur plusieurs couches.
 
-## 5. Références
+## 6. Références
 
 - G. Ilharco et al., *Editing Models with Task Arithmetic*, ICLR 2023.
 - M. Wortsman et al., *Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time*, ICML 2022.
@@ -275,3 +329,7 @@ Réponses réparées / cassées : α = 6 avec raisonnement 4 / 1 ; sans raisonne
 - N. Elhage et al., *A Mathematical Framework for Transformer Circuits*, Transformer Circuits Thread, 2021.
 - A. Turner et al., *Steering Language Models With Activation Engineering*, 2023.
 - Qwen Team, *Qwen3.5-0.8B*, 2026.
+- K. Meng, D. Bau, A. Andonian, Y. Belinkov, *Locating and Editing Factual Associations in GPT* (ROME), NeurIPS 2022.
+- M. Geva, R. Schuster, J. Berant, O. Levy, *Transformer Feed-Forward Layers Are Key-Value Memories*, EMNLP 2021.
+- K. Meng et al., *Mass-Editing Memory in a Transformer* (MEMIT), ICLR 2023.
+- P. Hase, M. Bansal, B. Kim, A. Ghandeharioun, *Does Localization Inform Editing?*, NeurIPS 2023.
