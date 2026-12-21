@@ -250,7 +250,7 @@ Le modèle est [Qwen3.5-0.8B-Base](https://huggingface.co/Qwen/Qwen3.5-0.8B-Base
 1. on brouille les mots du sujet (« La tour Eiffel ») avec du bruit : le modèle ne sait plus de quoi on parle, « Paris » disparaît ;
 2. on remet **un seul** état caché propre (une couche, un mot) et on regarde si « Paris » revient.
 
-La carte obtenue montre où l'information est **lue** (au dernier mot du sujet, dans les couches du début et du milieu) et où elle est **utilisée** (au dernier mot de la phrase, dans les dernières couches). En ne réparant que les sorties des MLP, on choisit la couche à éditer.
+Sur GPT-2, la carte montrait deux zones : le dernier mot du sujet dans les premières couches (là où le fait est **lu**) et le dernier mot de la phrase dans les dernières couches (là où il est **utilisé**). Sur Qwen3.5-0.8B, seule la seconde ressort : réparer un seul morceau de « La tour Eiffel » ne suffit pas, car les autres restent brouillés et les couches *DeltaNet* les lisent toujours. Le notebook répare donc aussi **tout le sujet** à la fois, couche par couche, et choisit la couche à éditer là où les MLP du sujet comptent le plus.
 
 Mise en garde : cette carte dit où l'information circule, pas forcément le meilleur endroit pour la modifier (Hase et al., 2023).
 
@@ -258,13 +258,9 @@ Mise en garde : cette carte dit où l'information circule, pas forcément le mei
 
 Un MLP **reconnaît** (ses neurones s'activent : c'est la **clé** $k$, 3 584 nombres) puis **écrit** (une matrice $W$ transforme la clé en une **valeur** $v = Wk$, 1 024 nombres, ajoutée au vecteur du mot). Au dernier mot de « La tour Eiffel », la clé représente la tour Eiffel, et la valeur apporte ce que le modèle sait d'elle (Geva et al., 2021). La clé est mesurée après plusieurs débuts de phrase, puis moyennée : on vérifie qu'elle change très peu d'un contexte à l'autre.
 
-### 4.4 Chercher la nouvelle valeur
+### 4.4 La forme de la correction
 
-On cherche le vecteur $\delta$ à ajouter à la sortie du MLP pour que le modèle réponde « Rome » dans tous les contextes. C'est une petite optimisation, mais **sur un seul vecteur de 1 024 nombres** : les poids du modèle restent gelés. Deux garde-fous : $\delta$ reste petit, et « La tour Eiffel est… » garde la même suite (on change où elle est, pas ce qu'elle est).
-
-### 4.5 Écrire dans les poids
-
-On veut $W'$ tel que la clé de la tour Eiffel donne la nouvelle valeur : $W' k_* = W k_* + \delta$. Il suffit d'ajouter une matrice de **rang 1** :
+On ajoute à $W$ une matrice de **rang 1** :
 
 $$W' = W + \delta\,\frac{u^\top}{u^\top k_*}$$
 
@@ -272,7 +268,13 @@ Le vecteur $u$ décide quelles **autres** clés sont touchées (une clé $k$ re�
 - **méthode naïve**, $u = k_*$ : la plus petite modification de $W$, mais toutes les clés qui ressemblent un peu à celle de la tour Eiffel en reçoivent une part ;
 - **ROME**, $u = C^{-1}k_*$, où $C$ résume les clés habituelles du MLP, mesurées sur des textes français ordinaires ([FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2)) : la correction évite les clés qu'on rencontre tout le temps.
 
-Toute l'édition tient dans deux vecteurs ($\delta$ et $u$) et se retire en une ligne.
+La clé de la tour Eiffel reçoit exactement $\delta$ ; une autre clé $k$ n'en reçoit que la fraction $u^\top k / u^\top k_*$, que le notebook mesure sur des textes ordinaires et sur les autres morceaux du sujet, **avant** même de choisir $\delta$.
+
+### 4.5 Chercher $\delta$, puis l'écrire
+
+On cherche le vecteur $\delta$ (1 024 nombres) pour que le modèle **modifié** réponde « Rome » dans plusieurs contextes. C'est une petite optimisation, mais **sur un seul vecteur** : les poids du modèle restent gelés. Deux garde-fous : $\delta$ reste petit, et « La tour Eiffel est… » garde la même suite (on change où elle est, pas ce qu'elle est). Puis on écrit $W'$ : toute l'édition tient dans deux vecteurs ($\delta$ et $u$) et se retire en une ligne.
+
+**Différence avec l'article ROME.** ROME cherche d'abord la nouvelle valeur en l'ajoutant au **seul** dernier mot du sujet, puis l'écrit dans la matrice. Une première exécution du notebook suivait cette recette, et l'édition n'a pas pris : « Paris » restait en tête (40 %, contre 14 % pour « Rome »). Le vecteur trouvé était très grand (quatre fois ce que le MLP écrit d'habitude), et, une fois écrit dans la matrice, il agit aussi sur les autres morceaux du sujet, ce que la recherche n'avait pas vu. Le notebook cherche donc $\delta$ **à travers la correction elle-même** : ce qu'on optimise est exactement le modèle qu'on obtiendra.
 
 ### 4.6 Vérifier
 
