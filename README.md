@@ -12,7 +12,8 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | | [`01-gpt2-lecarnet`](./decoder-from-scratch/01-gpt2-lecarnet.ipynb) — **notebook de référence** : GPT‑2 en français, tokenizer BPE maison, inspection des hidden states et de l'espace latent | ✅ |
 | | [`02-llama-service-public`](./decoder-from-scratch/02-llama-service-public.ipynb) — architecture dense moderne (RMSNorm, RoPE, SwiGLU, GQA, KV-cache), pré-entraînée sur les fiches Service-Public.fr | ✅ |
 | | [`03-nanochat-fr`](./decoder-from-scratch/03-nanochat-fr.ipynb) — les scripts de nanochat (Karpathy) pour pré-entraîner un *base model* français généraliste sur FineWeb‑2 (CPU ou GPU) | ✅ |
-| [`encoder-from-scratch/`](./encoder-from-scratch/) | `01-bert-mlm` — encodeur bidirectionnel, objectif de tokens masqués | 🔜 |
+| [`encoder-from-scratch/`](./encoder-from-scratch/) | [`01-bert-lecarnet`](./encoder-from-scratch/01-bert-lecarnet.ipynb) — un BERT miniature : le GPT du notebook 01 sans masque causal, entraîné au texte à trous | 🧪 |
+| | `02` à `05` — classifier un texte, modèle d'embeddings, reranker, de la classification à la décision | 🔜 |
 | [`decoder-finetuning/`](./decoder-finetuning/) | [`01-nanochat-cpt-service-public`](./decoder-finetuning/01-nanochat-cpt-service-public.ipynb) — pré-entraînement continu du modèle nanochat sur Service-Public.fr : apprentissage du domaine, oubli, rejeu | ✅ |
 | | [`02-nanochat-sft-service-public`](./decoder-finetuning/02-nanochat-sft-service-public.ipynb) — fine-tuning supervisé (SFT) sur 20 000 questions-réponses : format de conversation, masque de perte, assistant | ✅ |
 | | [`03-nanochat-sft-rag-service-public`](./decoder-finetuning/03-nanochat-sft-rag-service-public.ipynb) — SFT avec contexte : répondre à partir d'extraits de fiches retrouvés par un moteur de recherche (RAG, méthode RAFT) | ✅ |
