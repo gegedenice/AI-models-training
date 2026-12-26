@@ -8,3 +8,6 @@ nanochat/
 nanochat_runs/
 data_service_public_*/
 tokenizer_service_public_*
+hf_export/
+eval_*.txt
+llama.cpp/
