@@ -55,7 +55,7 @@ Les sections 0 à 11 décortiquent le code du notebook 00 (l'architecture est **
 
 ---
 
-## 0. Vue d'ensemble : que fait-on exactement ?
+## 0. Vue d'ensemble
 
 Un modèle de langage **décodeur** (famille GPT) apprend une seule chose :
 
