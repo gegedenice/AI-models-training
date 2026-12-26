@@ -23,6 +23,7 @@ Chaque dossier est accompagné d'un guide `README.md` qui explique le code ligne
 | | `04-chirurgie` — supprimer des couches, des têtes, des rangs | 🔜 |
 | | `05-poids-ecrits-a-la-main` — construire un transformer en écrivant ses matrices | 🔜 |
 | [`systemone-models/`](./systemone-models/) | `01-decision-transformer` — modèles de décision | 🔜 |
+| [`hub/`](./hub/) | outils transversaux : convertir chaque modèle en plusieurs formats (FP32, BF16, FP16, ONNX, GGUF), le publier sur Hugging Face avec sa fiche et un script `uv` pour le lancer en local — et un [topo sur les formats](./hub/README.md#1-petit-topo-sur-les-formats) | 🧪 |
 
 ## Par où commencer ?
 
