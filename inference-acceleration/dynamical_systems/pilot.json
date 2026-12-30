@@ -1,0 +1,39 @@
+{
+  "models": [
+    "PleIAs/Monad",
+    "HuggingFaceTB/SmolLM2-135M"
+  ],
+  "positions": [
+    5,
+    9
+  ],
+  "seeds": [
+    17,
+    43
+  ],
+  "random_init": [
+    71,
+    97
+  ],
+  "eps": [
+    0.000001,
+    0.00001,
+    0.0001,
+    0.001,
+    0.01,
+    0.1
+  ],
+  "iterations": 6,
+  "k": 5,
+  "prompts": [
+    "The young cat slept peacefully beside the warm kitchen window all afternoon.",
+    "A little kitten rested quietly near the sunny bedroom window until noon.",
+    "The passenger train departed from the busy railway station early this morning.",
+    "A commuter locomotive left the crowded city platform just before sunrise today."
+  ],
+  "revisions": [
+    "d8fce6b01ee5c5575bf00a74f6e6463ab5796112",
+    "93efa2f097d58c2a74874c7e644dbc9b0cee75a2"
+  ],
+  "wiki": "b08601e04326c79dfdd32d625aee71d232d685c3"
+}
