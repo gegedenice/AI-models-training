@@ -1,0 +1,13 @@
+couches,methode,lot,ms_par_token
+64,complet,1,68.767
+32,sortie_anticipee,1,35.076
+32,lineaire,1,35.413
+32,mlp,1,35.195
+32,pysr_direct,1,69.963
+32,pysr_residuel,1,63.925
+64,complet,16,70.875
+32,sortie_anticipee,16,35.873
+32,lineaire,16,36.131
+32,mlp,16,36.264
+32,pysr_direct,16,72.372
+32,pysr_residuel,16,65.938

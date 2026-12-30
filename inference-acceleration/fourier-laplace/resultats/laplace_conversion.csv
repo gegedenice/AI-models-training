@@ -1,0 +1,26 @@
+methode,tetes_converties,KL,accord
+laplace,4/32,0.0026,97.8957
+laplace,8/32,0.0146,95.4055
+laplace,12/32,0.055,90.7785
+laplace,16/32,0.1399,85.4539
+laplace,24/32,0.46,71.8657
+fenetre4,4/32,0.0004,99.4606
+fenetre4,8/32,0.0018,98.4026
+fenetre4,12/32,0.0115,96.1263
+fenetre4,16/32,0.0386,93.0269
+fenetre4,24/32,0.1682,84.1704
+fenetre,4/32,0.0,99.9279
+fenetre,8/32,0.0002,99.5419
+fenetre,12/32,0.0007,99.1885
+fenetre,16/32,0.0016,98.5747
+fenetre,24/32,0.0292,93.5663
+moyenne,4/32,0.0032,97.7307
+moyenne,8/32,0.0178,94.873
+moyenne,12/32,0.0667,89.6694
+moyenne,16/32,0.1645,83.5333
+moyenne,24/32,0.6197,67.8967
+laplace ou fenetre (meilleure par tete),4/32,0.0,99.9279
+laplace ou fenetre (meilleure par tete),8/32,0.0002,99.5419
+laplace ou fenetre (meilleure par tete),12/32,0.0007,99.1885
+laplace ou fenetre (meilleure par tete),16/32,0.0016,98.5747
+laplace ou fenetre (meilleure par tete),24/32,0.0292,93.5663

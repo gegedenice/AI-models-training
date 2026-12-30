@@ -1,0 +1,16 @@
+r,methode,KL_tokens_non_rafraichis,accord_tokens_non_rafraichis
+2,saut (sortie anticipee),1.4838,43.2199
+2,saut + mise a jour moyenne,1.3932,42.4386
+2,maintien (bloqueur ordre 0),3.1502,31.0082
+2,extrapolation lineaire,5.1509,27.5856
+2,"passe-bas ideal (non causal, oracle)",0.4566,67.8292
+4,saut (sortie anticipee),1.5103,43.1796
+4,saut + mise a jour moyenne,1.3979,42.1565
+4,maintien (bloqueur ordre 0),3.1282,31.033
+4,extrapolation lineaire,5.3278,27.5484
+4,"passe-bas ideal (non causal, oracle)",0.8578,54.0737
+8,saut (sortie anticipee),1.5128,43.2717
+8,saut + mise a jour moyenne,1.3962,42.2513
+8,maintien (bloqueur ordre 0),3.2095,29.5599
+8,extrapolation lineaire,5.616,24.3038
+8,"passe-bas ideal (non causal, oracle)",1.0635,48.1558

@@ -1,0 +1,14 @@
+budget,methode,etages,couches_calculees,accord_test_brut,accord_test_mlp,accord_wiki_brut,accord_wiki_mlp,exactitude_test_mlp,ms_par_token_lot1,ms_par_token_lot16,perplexite_generation,repetition_generation
+30,complet,30,30,100,100,100,100,,29.144,29.633,2.01,2.1
+15,premieres couches,15,15,12.85,42.94,7.93,26.5,34.26,14.862,15.157,17.368,4.0
+15,bloc supprime,15,15,12.49,24.29,16.14,19.25,20.36,14.796,15.052,7.464,51.4
+15,suppression gloutonne,15,15,24.08,29.78,26.05,22.21,24.82,14.798,15.041,5.155,60.6
+15,groupes reguliers,14,30,22.54,30.55,20.89,22.22,25.5,13.95,13.931,17.65,43.4
+15,plan optimise (groupes),14,30,32.59,38.02,29.47,27.96,31.15,13.905,13.954,8.41,29.4
+15,plan optimise (paires),14,30,26.51,31.99,28.25,25.29,26.66,13.981,14.049,4.125,63.9
+10,premieres couches,10,10,7.83,35.29,5.8,22.97,28.97,9.971,10.243,18.01,14.6
+10,bloc supprime,10,10,3.3,17.78,3.7,12.82,15.1,9.931,10.141,7.629,69.6
+10,suppression gloutonne,10,10,11.75,24.85,13.42,18.96,20.86,9.931,10.193,6.169,67.7
+10,groupes reguliers,9,30,5.77,18.1,4.76,12.5,15.41,9.056,9.083,15.076,45.6
+10,plan optimise (groupes),9,30,12.71,25.41,12.68,18.62,21.35,9.014,9.064,19.535,24.5
+10,plan optimise (paires),9,30,8.28,22.68,9.12,17.65,19.28,9.113,9.076,91.343,71.4

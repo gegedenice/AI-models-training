@@ -1,0 +1,14 @@
+objet,svd_quart_nombres,dct_basses_freq,dct_quart_plus_grands,brut_quart_plus_grands
+photo (china.jpg),96.6,95.9,99.7,48.3
+q_proj,61.7,24.9,77.6,79.9
+k_proj,55.7,25.0,76.7,78.9
+v_proj,38.9,25.1,73.5,76.0
+o_proj,51.7,25.1,74.3,76.8
+gate_proj,45.5,25.2,72.9,75.1
+up_proj,40.6,25.0,72.6,74.1
+down_proj,43.1,25.0,72.7,74.7
+embedding,62.4,32.4,77.5,77.9
+hasard gaussien 576x576,37.6,24.9,72.4,72.3
+"photo, lignes et colonnes melangees",96.6,40.6,87.2,48.1
+o_proj couche 15,52.5,25.2,74.4,78.1
+o_proj couche 15 melangee,52.5,24.8,73.3,78.1

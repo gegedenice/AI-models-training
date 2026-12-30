@@ -1,0 +1,5 @@
+modele,type,n_embd,n_layer,params,params_blocs,val_finale,train_finale,minutes_1_thread
+ref,reel,256,4,5289472,3159040,3.9973,3.5717,41.3
+cplx,complexe,256,4,3716608,1586176,4.0482,3.6392,40.3
+d200,reel,200,4,3594800,1930400,4.1054,3.7633,32.1
+L2,reel,256,2,3709952,1579520,3.9971,3.5356,29.6
