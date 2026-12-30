@@ -4,16 +4,22 @@ Ce dossier rassemble les outils qui transforment un modèle entraîné dans un n
 
 | Fichier | Rôle |
 |---|---|
-| [`convert.py`](convert.py) | convertit un checkpoint `.pt` d'un notebook en dépôt Hugging Face (formats, mesures, fiche) et le publie |
+| [`convert.py`](convert.py) | modèles **standard** (GPT-2) : convertit le checkpoint au format `transformers`, en plusieurs formats (FP32, BF16, FP16, ONNX, GGUF), et le publie |
+| [`publish_pytorch.py`](publish_pytorch.py) | modèles **maison** (Llama Service-Public, nanochat) : publie les poids au format PyTorch avec leur code |
 | [`run_gpt2.py`](run_gpt2.py) | script `uv` pour faire écrire une histoire au GPT-2 LeCarnet publié |
+| [`run_llama.py`](run_llama.py) | script `uv` qui contient le code du Llama Service-Public et le lance |
+| [`run_nanochat.py`](run_nanochat.py) | script `uv` qui contient le code des modèles nanochat (inférence) et les lance : continuer un texte, répondre à une question, répondre à partir d'extraits |
 | [`cards/`](cards/) | modèles des fiches README des dépôts Hugging Face |
 
-| Modèle | Notebook | Dépôt Hugging Face | État |
-|---|---|---|---|
-| GPT-2 LeCarnet | [decoder-from-scratch/01](../decoder-from-scratch/01-gpt2-lecarnet.ipynb) | `Geraldine/gpt2-lecarnet-fr` | 🧪 prêt, à publier |
-| Llama Service-Public | [decoder-from-scratch/02](../decoder-from-scratch/) | `Geraldine/llama-service-public-fr` | 🔜 |
-| BERT LeCarnet | [encoder-from-scratch/01](../encoder-from-scratch/01-bert-lecarnet.ipynb) | `Geraldine/bert-lecarnet-fr` | 🔜 |
-| nanochat (base, CPT, SFT, SFT-RAG) | [decoder-from-scratch/03](../decoder-from-scratch/), [decoder-finetuning/](../decoder-finetuning/) | `Geraldine/nanochat-fr-d6-*` | 🔜 |
+| Modèle | Notebook | Dépôt Hugging Face | Format | État |
+|---|---|---|---|---|
+| GPT-2 LeCarnet | [decoder-from-scratch/01](../decoder-from-scratch/01-gpt2-lecarnet.ipynb) | [`Geraldine/gpt2-lecarnet-fr`](https://huggingface.co/Geraldine/gpt2-lecarnet-fr) | `transformers` (FP32, BF16, FP16) | ✅ |
+| Llama Service-Public | [decoder-from-scratch/02](../decoder-from-scratch/02-llama-service-public.ipynb) | `Geraldine/llama-service-public-fr` | PyTorch | 🧪 |
+| nanochat, modèle de base | [decoder-from-scratch/03](../decoder-from-scratch/03-nanochat-fr.ipynb) | `Geraldine/nanochat-fr-d6` | PyTorch | 🧪 |
+| nanochat, pré-entraînement continu | [decoder-finetuning/01](../decoder-finetuning/01-nanochat-cpt-service-public.ipynb) | `Geraldine/nanochat-fr-d6-cpt-service-public` | PyTorch | 🧪 |
+| nanochat, assistant (SFT) | [decoder-finetuning/02](../decoder-finetuning/02-nanochat-sft-service-public.ipynb) | `Geraldine/nanochat-fr-d6-sft-service-public` | PyTorch | 🧪 |
+| nanochat, assistant avec contexte (RAG) | [decoder-finetuning/03](../decoder-finetuning/03-nanochat-sft-rag-service-public.ipynb) | `Geraldine/nanochat-fr-d6-rag-service-public` | PyTorch | 🧪 |
+| BERT LeCarnet | [encoder-from-scratch/01](../encoder-from-scratch/01-bert-lecarnet.ipynb) | `Geraldine/bert-lecarnet-fr` | à décider | 🔜 |
 
 Les dépôts sont créés **privés**. On les rend publics depuis leur page Hugging Face (*Settings → Change visibility*).
 
@@ -76,9 +82,9 @@ Diviser la taille par 4 à 6 ne change presque rien à la qualité.
 | Modèle | Format `transformers` standard | GGUF |
 |---|---|---|
 | GPT-2 LeCarnet | **oui** : notre GPT est exactement GPT-2, on renomme simplement les poids | oui |
-| Llama Service-Public | **oui**, après une réorganisation des poids de l'attention (notre RoPE n'apparie pas les dimensions dans le même ordre) | oui |
+| Llama Service-Public | possible, après une réorganisation des poids de l'attention (notre RoPE n'apparie pas les dimensions dans le même ordre). Publié pour l'instant **en PyTorch**, avec son code | — |
 | BERT LeCarnet | **non** : notre BERT normalise *avant* chaque couche, le BERT de Hugging Face *après*. Le dépôt contiendra le code du modèle | non |
-| nanochat | **non** : architecture trop particulière. Le dépôt contiendra le code du modèle | non |
+| nanochat | **non** : architecture trop particulière. Publié **en PyTorch**, avec son code | non |
 
 Pour un modèle « standard », le script vérifie que le modèle converti donne **les mêmes prédictions** (logits) que le modèle du notebook avant d'aller plus loin.
 
@@ -129,6 +135,33 @@ cmake -S ~/llama.cpp -B ~/llama.cpp/build -DLLAMA_CURL=OFF && cmake --build ~/ll
 
 ---
 
+### Les modèles maison : `publish_pytorch.py`
+
+Pour le Llama et les modèles nanochat, on ne convertit pas : on publie **les poids tels quels, avec leur code**.
+- `model.safetensors` : les poids. *safetensors* est un format de fichier de poids PyTorch, comme `.pt`, mais qui ne peut pas contenir de code exécutable. C'est le format recommandé sur Hugging Face, alors qu'un `.pt` est signalé comme potentiellement dangereux.
+- `config.json` : la configuration du modèle.
+- le tokenizer : `tokenizer.json` pour le Llama ; `tokenizer.tiktoken` (au format texte) pour nanochat, au lieu du `tokenizer.pkl` d'origine.
+- `run_llama.py` ou `run_nanochat.py` : un script `uv` autonome qui **contient le code du modèle**. Pour nanochat, c'est une réécriture courte du code d'origine, limitée à la génération, avec KV cache, et sans dépendre de nanochat.
+- la fiche `README.md`.
+
+Avec `--with-pt`, le checkpoint `.pt` d'origine est publié en plus.
+
+Avant d'écrire quoi que ce soit, le script **vérifie** que le code du script `uv`, rechargé depuis le dossier publié, redonne les mêmes logits que le modèle d'origine. Pour nanochat, la comparaison se fait avec le code de nanochat lui-même (`--nanochat-dir`), et avec ou sans KV cache.
+
+La dernière étape des notebooks [decoder-from-scratch/02](../decoder-from-scratch/02-llama-service-public.ipynb), [03](../decoder-from-scratch/03-nanochat-fr.ipynb) et [decoder-finetuning/01 à 03](../decoder-finetuning/) lance ce script. En ligne de commande, depuis `decoder-from-scratch/` :
+
+```bash
+uv run ../hub/publish_pytorch.py llama --ckpt ckpt_llama_service_public_gpu.pt --tokenizer tokenizer_service_public_8192.json --out hf_export/llama-service-public-fr --push Geraldine/llama-service-public-fr
+```
+
+```bash
+uv run ../hub/publish_pytorch.py nanochat --variant base --checkpoint-dir nanochat_runs/base_checkpoints/fr_d6 --tokenizer-dir nanochat_runs/tokenizer --nanochat-dir nanochat --out hf_export/nanochat-fr-d6 --push Geraldine/nanochat-fr-d6
+```
+
+`--variant` vaut `base`, `cpt`, `sft` ou `rag`. Il choisit la fiche et l'exemple d'utilisation. Les checkpoints nanochat sont dans `nanochat_runs/base_checkpoints/` (base `fr_d6`, CPT `fr_d6_sp_rejeu`) et `nanochat_runs/chatsft_checkpoints/` (SFT `fr_d6_sp_rejeu_sft`, RAG `fr_d6_sp_rejeu_sft_rag`). Le script prend le dernier step du dossier.
+
+Ce script se lance aussi directement depuis GitHub, avec l'URL raw : `https://raw.githubusercontent.com/gegedenice/AI-models-training/main/hub/publish_pytorch.py`.
+
 ## 3. Lancer un modèle publié
 
 Chaque dépôt contient son script `uv` (par exemple `run_gpt2.py`). `uv` installe les dépendances dans un environnement temporaire : il n'y a rien à préparer.
@@ -143,6 +176,14 @@ uv run run_gpt2.py --format bf16 --device cuda
 
 ```bash
 uv run run_gpt2.py --format onnx-int8
+```
+
+```bash
+uv run run_llama.py --prompt "Carte d'identité"
+```
+
+```bash
+uv run run_nanochat.py --repo Geraldine/nanochat-fr-d6-sft-service-public --chat "Comment faire une demande de passeport ?"
 ```
 
 Pour un dépôt privé, connectez-vous d'abord avec `hf auth login`. Les fichiers GGUF se lancent avec llama.cpp (`llama-completion -m gguf/model-q8_0.gguf -p "Il était une fois" -no-cnv`) ou Ollama (voir la fiche de chaque modèle).

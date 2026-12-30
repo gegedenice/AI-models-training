@@ -11,3 +11,4 @@ tokenizer_service_public_*
 hf_export/
 eval_*.txt
 llama.cpp/
+__pycache__/
