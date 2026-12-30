@@ -24,6 +24,9 @@ Pour un checkpoint `ckpt_*.pt` produit par un notebook, le script :
   6. mesure chaque format (taille, perplexité sur un texte de validation, vitesse sur CPU) ;
   7. écrit la fiche README.md du modèle, et peut publier le tout sur le Hub (`--push`).
 
+Lancement direct depuis GitHub (attention : l'URL « raw », pas celle de la page /blob/) :
+    uv run https://raw.githubusercontent.com/gegedenice/AI-models-training/main/hub/convert.py gpt2 --ckpt ...
+
 Exemple, depuis le dossier decoder-from-scratch/ :
     python ../hub/convert.py gpt2 --ckpt ckpt_gpt2_lecarnet_gpu.pt \
         --tokenizer tokenizer_lecarnet_8192.json --eval-file eval_lecarnet.txt \
@@ -48,6 +51,7 @@ import torch.nn.functional as F
 
 HUB_DIR = Path(__file__).resolve().parent
 GITHUB = "https://github.com/gegedenice/AI-models-training"
+RAW = "https://raw.githubusercontent.com/gegedenice/AI-models-training/main/hub"
 
 
 # ---------------------------------------------------------------------------
@@ -55,6 +59,17 @@ GITHUB = "https://github.com/gegedenice/AI-models-training"
 # ---------------------------------------------------------------------------
 def log(msg):
     print(f"[convert] {msg}", flush=True)
+
+
+def hub_file(relpath):
+    """Contenu d'un fichier du dossier hub/ : lu sur le disque si le script tourne depuis le dépôt,
+    sinon téléchargé depuis GitHub (cas de `uv run <url>/convert.py`, où le script est seul dans /tmp)."""
+    local = HUB_DIR / relpath
+    if local.exists():
+        return local.read_text(encoding="utf-8")
+    from urllib.request import urlopen
+    with urlopen(f"{RAW}/{relpath}") as resp:
+        return resp.read().decode("utf-8")
 
 
 def size_mb(path):
@@ -330,7 +345,7 @@ def bench_table(rows):
 # Fiche du modèle
 # ---------------------------------------------------------------------------
 def write_card(out, template_name, values):
-    template = string.Template((HUB_DIR / "cards" / template_name).read_text(encoding="utf-8"))
+    template = string.Template(hub_file(f"cards/{template_name}"))
     (out / "README.md").write_text(template.substitute(values), encoding="utf-8")
     log("fiche -> README.md")
 
@@ -399,7 +414,8 @@ def main():
         (out / "formats.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
         print(bench_table(rows))
 
-    shutil.copy(HUB_DIR / KINDS[args.kind]["run_script"], out / KINDS[args.kind]["run_script"])
+    run_script = KINDS[args.kind]["run_script"]
+    (out / run_script).write_text(hub_file(run_script), encoding="utf-8")
     values = dict(
         repo_id=repo_id, github=GITHUB, n_params_m=f"{n_params / 1e6:.1f}",
         n_layer=cfg["n_layer"], n_head=cfg["n_head"], n_embd=cfg["n_embd"], block_size=cfg["block_size"],
