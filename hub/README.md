@@ -100,6 +100,14 @@ Depuis le dossier du notebook, avec [uv](https://docs.astral.sh/uv/) (le script 
 uv run ../hub/convert.py gpt2 --ckpt ckpt_gpt2_lecarnet_gpu.pt --tokenizer tokenizer_lecarnet_8192.json --eval-file eval_publication.txt --out hf_export/gpt2-lecarnet-fr --llama-cpp ~/llama.cpp --push Geraldine/gpt2-lecarnet-fr
 ```
 
+On peut aussi lancer le script **directement depuis GitHub**, sans cloner le dépôt (pratique sur Colab). Il faut alors l'URL **« raw »** du fichier, et non celle de sa page GitHub (`…/blob/main/…`), qui renvoie du HTML :
+
+```bash
+uv run https://raw.githubusercontent.com/gegedenice/AI-models-training/main/hub/convert.py gpt2 --ckpt ckpt_gpt2_lecarnet_gpu.pt --tokenizer tokenizer_lecarnet_8192.json --out hf_export/gpt2-lecarnet-fr --push Geraldine/gpt2-lecarnet-fr
+```
+
+Le script télécharge alors lui-même depuis GitHub la fiche et le script de lancement dont il a besoin.
+
 | Option | Effet |
 |---|---|
 | `--eval-file` | texte de validation pour mesurer la perplexité de chaque format |
