@@ -1,0 +1,21 @@
+methode,produits,perte_energie_ponderee,accord,perplexite
+SVD ponderee (rappel),0.9,0.171,57.483,33.645
+SVD ponderee (rappel),0.5,0.689,28.638,267.645
+"groupes : AnchorMap 2, poids seuls",0.9,1.239,24.158,524.778
+"groupes : AnchorMap 2, poids seuls",0.5,3.799,3.943,52075.715
+"groupes : AnchorMap 2, poids x activations",0.9,0.48,41.382,78.873
+"groupes : AnchorMap 2, poids x activations",0.5,2.61,6.531,12842.033
+"groupes : UMAP 32, poids seuls",0.9,1.117,17.773,1470.971
+"groupes : UMAP 32, poids seuls",0.5,4.58,1.001,162014.991
+"groupes : UMAP 32, poids x activations",0.9,0.495,38.306,101.582
+"groupes : UMAP 32, poids x activations",0.75,1.379,11.23,7460.72
+"groupes : UMAP 32, poids x activations",0.5,2.693,7.971,10627.887
+"groupes : direct, poids seuls",0.9,1.432,12.366,4942.531
+"groupes : direct, poids seuls",0.5,3.885,5.029,98425.457
+"groupes : direct, poids x activations",0.9,0.671,12.048,1654.635
+"groupes : direct, poids x activations",0.75,1.791,4.077,48482.243
+"groupes : direct, poids x activations",0.5,3.243,0.867,392244.382
+"groupes : direct, poids x activations",0.25,4.854,0.427,3776376.013
+"groupes : hasard, poids x activations",0.9,0.609,43.872,70.648
+"groupes : hasard, poids x activations",0.5,3.107,4.126,15532.942
+reference,1.0,0.0,100.0,16.155

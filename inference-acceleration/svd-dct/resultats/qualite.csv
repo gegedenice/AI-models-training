@@ -1,0 +1,23 @@
+methode,reglage,bits_par_poids,erreur_energie_pct,accord_pct,KL,perplexite
+reference,,,0.0,100.0,0.0,16.155
+SVD,90% des nombres,14.393,9.134,0.439,12.478,3728097.811
+SVD,75% des nombres,11.995,15.111,0.134,15.396,64479707.154
+SVD,50% des nombres,7.987,30.042,0.0,15.63,86527624.014
+SVD,25% des nombres,3.979,54.073,0.0,16.164,140499908.005
+quantification,4 bits,4.5,0.661,77.283,0.216,19.73
+quantification,3 bits,3.5,3.038,54.053,0.967,41.141
+quantification,2 bits,2.5,16.696,3.174,8.832,100685.424
+SVD ponderee par les activations,90% des nombres,14.393,13.882,56.641,0.859,33.517
+SVD ponderee par les activations,75% des nombres,11.995,21.788,47.876,1.354,52.693
+SVD ponderee par les activations,50% des nombres,7.987,39.569,29.541,2.779,221.385
+SVD ponderee par les activations,25% des nombres,3.979,64.171,10.828,5.196,2279.841
+JPEG : DCT 8x8 + pas uniforme + entropie,pas 0.3,3.782,0.75,70.996,0.358,22.833
+JPEG : DCT 8x8 + pas uniforme + entropie,pas 0.6,2.8,3.0,40.894,1.913,103.642
+JPEG : DCT 8x8 + pas uniforme + entropie,pas 1.2,1.861,11.973,1.685,7.361,23555.937
+JPEG : DCT 8x8 + pas uniforme + entropie,pas 2.0,1.231,32.624,0.122,13.479,10215059.997
+meme chose sans DCT,pas 0.3,3.774,0.75,72.607,0.32,20.817
+meme chose sans DCT,pas 0.6,2.791,2.996,52.991,0.968,38.348
+meme chose sans DCT,pas 1.2,1.851,11.902,9.192,5.545,3731.738
+meme chose sans DCT,pas 2.0,1.211,31.766,0.415,11.07,875868.873
+JPEG avec sa table (hautes frequences sacrifiees),pas 0.3,2.359,12.991,1.88,9.064,126896.171
+JPEG avec sa table (hautes frequences sacrifiees),pas 0.6,1.441,39.437,1.306,11.216,1088928.667

@@ -1,0 +1,48 @@
+[
+ {
+  "modele": "origine",
+  "fraction": 1,
+  "etapes": 0,
+  "accord": 100.0,
+  "KL": 0.0,
+  "perplexite": 14.02,
+  "ms_cpu": 25.54,
+  "ms_gpu": null
+ },
+ {
+  "modele": "SVD guidee",
+  "fraction": 0.5,
+  "etapes": 0,
+  "accord": 34.53,
+  "KL": 2.3554,
+  "perplexite": 127.901
+ },
+ {
+  "modele": "SVD guidee + reentrainement",
+  "fraction": 0.5,
+  "etapes": 60,
+  "accord": 55.87,
+  "KL": 1.0848,
+  "perplexite": 33.059,
+  "ms_cpu": 20.38,
+  "ms_gpu": null
+ },
+ {
+  "modele": "SVD guidee",
+  "fraction": 0.25,
+  "etapes": 0,
+  "accord": 9.39,
+  "KL": 4.9513,
+  "perplexite": 1689.353
+ },
+ {
+  "modele": "SVD guidee + reentrainement",
+  "fraction": 0.25,
+  "etapes": 60,
+  "accord": 37.74,
+  "KL": 2.1591,
+  "perplexite": 97.57,
+  "ms_cpu": 16.85,
+  "ms_gpu": null
+ }
+]

@@ -1,0 +1,7 @@
+methode,ms,acceleration
+dense,10.668,1.0
+SVD 90% des nombres,11.397,0.936
+SVD 75% des nombres,9.282,1.149
+SVD 50% des nombres,6.102,1.748
+SVD 25% des nombres,3.618,2.949
+DCT : decompression seule de toutes les matrices,459.967,0.023

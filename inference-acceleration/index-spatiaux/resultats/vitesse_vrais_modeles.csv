@@ -1,0 +1,8 @@
+modele,coeurs,borne,sortie_complete_ms,sortie_index_ms,generation_complete_ms_par_token,generation_index_ms_par_token,textes_identiques
+SmolLM2-135M,1,garantie,7.392,20.719,64.26,81.88,12/12
+SmolLM2-135M,4,garantie,9.431,15.746,52.06,60.88,12/12
+SmolLM2-135M,1,6 ecarts types,7.586,26.004,54.14,96.15,6/12
+SmolLM2-135M,4,6 ecarts types,8.699,41.008,55.09,77.37,6/12
+Qwen3-0.6B,1,6 ecarts types,33.689,451.101,,,
+gemma-3-270m,1,aucun reglage a 99.9 %,43.597,,,,
+gemma-3-270m,4,aucun reglage a 99.9 %,43.289,,,,

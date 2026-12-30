@@ -1,0 +1,11 @@
+methode,lecture,kl,top1,bas,haut
+lineaire_4couches,kl,0.3841,66.49,65.65,67.29
+lineaire_4couches,mlp,0.2377,73.92,73.1,74.63
+prefixe_long,kl,0.305,69.59,68.77,70.36
+prefixe_long,mlp,0.1763,77.1,76.32,77.83
+elagage_repare,kl,0.2466,73.02,72.29,73.72
+elagage_repare,mlp,0.1391,79.71,79.03,80.35
+assim_parallele,kl,0.1852,76.06,75.33,76.73
+assim_parallele,mlp,0.1102,81.69,81.04,82.32
+stations_sans_contexte,kl,0.2659,72.14,71.35,72.9
+stations_sans_contexte,mlp,0.1895,76.34,75.57,77.07

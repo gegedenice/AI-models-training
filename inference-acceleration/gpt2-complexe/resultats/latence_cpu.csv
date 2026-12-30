@@ -1,0 +1,11 @@
+modele,contexte,ms_par_token_mediane
+ref,16,4.279
+ref,128,17.843
+cplx dense,16,6.628
+cplx dense,128,14.135
+cplx gauss,16,5.61
+cplx gauss,128,13.996
+d200,16,3.533
+d200,128,15.227
+L2,16,2.551
+L2,128,6.621

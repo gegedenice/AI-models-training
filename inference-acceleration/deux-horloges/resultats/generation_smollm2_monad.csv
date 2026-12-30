@@ -1,0 +1,39 @@
+modele,raccourci,r,mode,ms_par_token,acceptes_par_cycle,premier_choix_pct,perplexite,repetition_pct,identique_pct
+SmolLM2-135M,complet,1,complet,26.209,0,100.00,2.154,1.35,100.00
+SmolLM2-135M,sortie,2,accepte tout,19.949,1.00,71.13,6.527,7.80,3.01
+SmolLM2-135M,sortie,2,tolerant,25.970,0.55,91.76,2.323,4.94,11.21
+SmolLM2-135M,sortie,2,verifie,29.194,0.39,100.00,2.154,1.35,100.00
+SmolLM2-135M,lent,2,accepte tout,20.365,1.00,76.88,3.984,3.78,3.59
+SmolLM2-135M,lent,2,tolerant,24.207,0.68,89.65,2.373,2.63,10.08
+SmolLM2-135M,lent,2,verifie,27.010,0.53,100.00,2.154,1.35,100.00
+SmolLM2-135M,sortie,4,accepte tout,15.610,3.00,53.87,11.510,4.02,2.27
+SmolLM2-135M,sortie,4,tolerant,31.298,0.99,86.52,2.483,3.22,7.97
+SmolLM2-135M,sortie,4,verifie,38.376,0.61,100.00,2.154,1.35,100.00
+SmolLM2-135M,lent,4,accepte tout,15.517,3.00,62.27,6.250,4.58,2.81
+SmolLM2-135M,lent,4,tolerant,25.289,1.46,85.47,2.418,3.74,7.85
+SmolLM2-135M,lent,4,verifie,31.488,0.94,100.00,2.154,1.35,100.00
+SmolLM2-135M,sortie,8,accepte tout,13.095,7.00,49.22,13.022,6.93,2.23
+SmolLM2-135M,sortie,8,tolerant,51.002,1.11,86.45,2.405,3.70,6.99
+SmolLM2-135M,sortie,8,verifie,63.981,0.66,100.00,2.154,1.35,100.00
+SmolLM2-135M,lent,8,accepte tout,13.301,7.00,53.05,8.880,6.13,3.12
+SmolLM2-135M,lent,8,tolerant,38.251,1.81,84.88,2.397,3.82,8.83
+SmolLM2-135M,lent,8,verifie,51.204,1.07,100.00,2.154,1.35,100.00
+Monad,complet,1,complet,52.392,0,100.00,1.675,13.22,100.00
+Monad,sortie,2,accepte tout,39.647,1.00,71.02,8.135,15.17,5.12
+Monad,sortie,2,tolerant,56.734,0.43,94.96,1.803,13.77,18.67
+Monad,sortie,2,verifie,59.286,0.34,100.00,1.675,13.22,100.00
+Monad,lent,2,accepte tout,39.605,1.00,76.91,4.838,19.31,6.05
+Monad,lent,2,tolerant,52.076,0.55,94.45,1.753,19.19,18.20
+Monad,lent,2,verifie,54.923,0.44,100.00,1.675,13.22,100.00
+Monad,sortie,4,accepte tout,29.810,3.00,55.82,13.341,9.16,4.45
+Monad,sortie,4,tolerant,69.798,0.75,92.62,1.861,13.65,13.87
+Monad,sortie,4,verifie,77.668,0.55,100.00,1.675,13.22,100.00
+Monad,lent,4,accepte tout,29.981,3.00,59.49,9.668,13.02,4.49
+Monad,lent,4,tolerant,57.102,1.22,91.33,1.870,15.13,13.09
+Monad,lent,4,verifie,68.679,0.76,100.00,1.675,13.22,100.00
+Monad,sortie,8,accepte tout,24.886,7.00,48.09,16.226,9.51,4.26
+Monad,sortie,8,tolerant,107.021,0.97,91.76,1.824,14.81,13.32
+Monad,sortie,8,verifie,125.007,0.61,100.00,1.675,13.22,100.00
+Monad,lent,8,accepte tout,25.222,7.00,52.07,13.485,14.65,4.22
+Monad,lent,8,tolerant,86.082,1.45,90.16,1.925,16.60,13.32
+Monad,lent,8,verifie,108.479,0.86,100.00,1.675,13.22,100.00

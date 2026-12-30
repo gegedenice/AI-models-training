@@ -1,0 +1,121 @@
+modele,origines_locales,axes,borne,vocabulaire_a_verifier_pct,bon_token_retrouve_pct,temoin_n_meilleurs_scores_retrouve_pct
+gemma-3-270m,0,32,garantie,97.601,100,100
+gemma-3-270m,0,32,3 ecarts types,1.702,90.75,93.7
+gemma-3-270m,0,32,4 ecarts types,4.678,96.1,98.1
+gemma-3-270m,0,32,5 ecarts types,11.166,98.7,99.15
+gemma-3-270m,0,32,6 ecarts types,22.571,99.4,99.65
+gemma-3-270m,0,64,garantie,97.574,100,100
+gemma-3-270m,0,64,3 ecarts types,1.278,91.55,93.5
+gemma-3-270m,0,64,4 ecarts types,3.533,96,97.95
+gemma-3-270m,0,64,5 ecarts types,8.57,98.4,99.2
+gemma-3-270m,0,64,6 ecarts types,17.81,99.4,99.5
+gemma-3-270m,0,128,garantie,97.51,100,100
+gemma-3-270m,0,128,3 ecarts types,0.845,93.2,93.85
+gemma-3-270m,0,128,4 ecarts types,2.383,96.75,97.8
+gemma-3-270m,0,128,5 ecarts types,5.87,98.95,99.15
+gemma-3-270m,0,128,6 ecarts types,12.563,99.45,99.65
+gemma-3-270m,0,256,garantie,97.141,100,100
+gemma-3-270m,0,256,3 ecarts types,0.545,94.55,94.4
+gemma-3-270m,0,256,4 ecarts types,1.421,98.1,98.2
+gemma-3-270m,0,256,5 ecarts types,3.32,99.1,99.3
+gemma-3-270m,0,256,6 ecarts types,6.988,99.6,99.8
+gemma-3-270m,1024,32,garantie,96.999,100,100
+gemma-3-270m,1024,32,3 ecarts types,0.248,84.5,91.65
+gemma-3-270m,1024,32,4 ecarts types,0.58,92.4,95.75
+gemma-3-270m,1024,32,5 ecarts types,1.271,95.95,97.95
+gemma-3-270m,1024,32,6 ecarts types,2.651,97.95,98.9
+gemma-3-270m,1024,64,garantie,96.705,100,100
+gemma-3-270m,1024,64,3 ecarts types,0.174,85.3,91.75
+gemma-3-270m,1024,64,4 ecarts types,0.406,92.9,95.75
+gemma-3-270m,1024,64,5 ecarts types,0.895,96.2,97.65
+gemma-3-270m,1024,64,6 ecarts types,1.885,98.05,99.25
+gemma-3-270m,1024,128,garantie,95.798,100,100
+gemma-3-270m,1024,128,3 ecarts types,0.115,86.8,92.05
+gemma-3-270m,1024,128,4 ecarts types,0.269,94.05,95.8
+gemma-3-270m,1024,128,5 ecarts types,0.597,96.65,98.25
+gemma-3-270m,1024,128,6 ecarts types,1.27,98.65,99.4
+gemma-3-270m,1024,256,garantie,89.527,100,100
+gemma-3-270m,1024,256,3 ecarts types,0.061,89.8,93.65
+gemma-3-270m,1024,256,4 ecarts types,0.141,95.3,96.7
+gemma-3-270m,1024,256,5 ecarts types,0.309,97.8,98.7
+gemma-3-270m,1024,256,6 ecarts types,0.649,99.25,99.4
+SmolLM2-135M,0,32,garantie,100,100,100
+SmolLM2-135M,0,32,3 ecarts types,53.114,94.75,86.05
+SmolLM2-135M,0,32,4 ecarts types,74.045,97.8,94.25
+SmolLM2-135M,0,32,5 ecarts types,87.386,99.3,98
+SmolLM2-135M,0,32,6 ecarts types,94.521,99.95,99.5
+SmolLM2-135M,0,64,garantie,100,100,100
+SmolLM2-135M,0,64,3 ecarts types,46.777,94.75,87.55
+SmolLM2-135M,0,64,4 ecarts types,68.032,97.55,94.5
+SmolLM2-135M,0,64,5 ecarts types,83.326,99.15,98.35
+SmolLM2-135M,0,64,6 ecarts types,92.149,99.95,99.55
+SmolLM2-135M,0,128,garantie,100,100,100
+SmolLM2-135M,0,128,3 ecarts types,34.601,94.9,87.05
+SmolLM2-135M,0,128,4 ecarts types,54.833,97.95,94.15
+SmolLM2-135M,0,128,5 ecarts types,72.538,99.4,97.7
+SmolLM2-135M,0,128,6 ecarts types,85.002,99.85,99.2
+SmolLM2-135M,0,256,garantie,99.997,100,100
+SmolLM2-135M,0,256,3 ecarts types,21.023,96,87.15
+SmolLM2-135M,0,256,4 ecarts types,35.177,98.25,93.9
+SmolLM2-135M,0,256,5 ecarts types,50.81,99.2,97.45
+SmolLM2-135M,0,256,6 ecarts types,65.185,99.8,98.8
+SmolLM2-135M,1024,32,garantie,99.249,100,100
+SmolLM2-135M,1024,32,3 ecarts types,1.834,86.2,91.8
+SmolLM2-135M,1024,32,4 ecarts types,3.707,92.5,95.75
+SmolLM2-135M,1024,32,5 ecarts types,6.918,96.1,98.45
+SmolLM2-135M,1024,32,6 ecarts types,12.082,98.1,99.35
+SmolLM2-135M,1024,64,garantie,98.872,100,100
+SmolLM2-135M,1024,64,3 ecarts types,1.514,86.6,92.35
+SmolLM2-135M,1024,64,4 ecarts types,3.114,92.8,96.15
+SmolLM2-135M,1024,64,5 ecarts types,5.933,96.35,98.5
+SmolLM2-135M,1024,64,6 ecarts types,10.552,97.75,99.5
+SmolLM2-135M,1024,128,garantie,97.881,100,100
+SmolLM2-135M,1024,128,3 ecarts types,1.238,87.45,94.15
+SmolLM2-135M,1024,128,4 ecarts types,2.468,93.85,97.25
+SmolLM2-135M,1024,128,5 ecarts types,4.619,97.05,98.6
+SmolLM2-135M,1024,128,6 ecarts types,8.133,98.05,99.6
+SmolLM2-135M,1024,256,garantie,94.145,100,100
+SmolLM2-135M,1024,256,3 ecarts types,0.554,91.55,95.6
+SmolLM2-135M,1024,256,4 ecarts types,1.098,95.8,97.75
+SmolLM2-135M,1024,256,5 ecarts types,2.055,97.65,98.65
+SmolLM2-135M,1024,256,6 ecarts types,3.646,98.65,99.35
+Qwen3-0.6B,0,32,garantie,99.651,100,100
+Qwen3-0.6B,0,32,3 ecarts types,50.226,95.45,89.9
+Qwen3-0.6B,0,32,4 ecarts types,68.007,98.45,95
+Qwen3-0.6B,0,32,5 ecarts types,79.637,99.6,97.45
+Qwen3-0.6B,0,32,6 ecarts types,86.848,99.95,98.75
+Qwen3-0.6B,0,64,garantie,99.396,100,99.95
+Qwen3-0.6B,0,64,3 ecarts types,37.956,96.35,88.1
+Qwen3-0.6B,0,64,4 ecarts types,55.318,98.45,93.4
+Qwen3-0.6B,0,64,5 ecarts types,69.706,99.35,96.25
+Qwen3-0.6B,0,64,6 ecarts types,80.151,99.75,97.85
+Qwen3-0.6B,0,128,garantie,98.549,100,99.95
+Qwen3-0.6B,0,128,3 ecarts types,13.459,96.05,76.6
+Qwen3-0.6B,0,128,4 ecarts types,25.254,98.4,85.15
+Qwen3-0.6B,0,128,5 ecarts types,40.284,99.45,90.45
+Qwen3-0.6B,0,128,6 ecarts types,55.701,99.75,93.85
+Qwen3-0.6B,0,256,garantie,98.048,100,99.9
+Qwen3-0.6B,0,256,3 ecarts types,4.306,93.35,67.85
+Qwen3-0.6B,0,256,4 ecarts types,9.225,97.45,78.2
+Qwen3-0.6B,0,256,5 ecarts types,17.27,99,85.55
+Qwen3-0.6B,0,256,6 ecarts types,28.181,99.5,89.65
+Qwen3-0.6B,1024,32,garantie,96.776,100,100
+Qwen3-0.6B,1024,32,3 ecarts types,0.528,83,91.7
+Qwen3-0.6B,1024,32,4 ecarts types,1.089,90,95.55
+Qwen3-0.6B,1024,32,5 ecarts types,2.107,95.05,97.75
+Qwen3-0.6B,1024,32,6 ecarts types,3.899,97.65,98.9
+Qwen3-0.6B,1024,64,garantie,96.334,100,100
+Qwen3-0.6B,1024,64,3 ecarts types,0.431,83.85,92.95
+Qwen3-0.6B,1024,64,4 ecarts types,0.877,91.05,96.1
+Qwen3-0.6B,1024,64,5 ecarts types,1.672,95.55,98.25
+Qwen3-0.6B,1024,64,6 ecarts types,3.032,98.15,99.1
+Qwen3-0.6B,1024,128,garantie,95.217,100,100
+Qwen3-0.6B,1024,128,3 ecarts types,0.314,86.05,94.25
+Qwen3-0.6B,1024,128,4 ecarts types,0.619,92.45,97.25
+Qwen3-0.6B,1024,128,5 ecarts types,1.156,96.2,98.8
+Qwen3-0.6B,1024,128,6 ecarts types,2.055,98.2,99.45
+Qwen3-0.6B,1024,256,garantie,92.262,100,100
+Qwen3-0.6B,1024,256,3 ecarts types,0.13,89.1,95.5
+Qwen3-0.6B,1024,256,4 ecarts types,0.27,94.75,98
+Qwen3-0.6B,1024,256,5 ecarts types,0.521,98.05,99.3
+Qwen3-0.6B,1024,256,6 ecarts types,0.952,99.2,99.55
