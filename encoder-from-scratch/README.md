@@ -5,10 +5,8 @@ Les modèles du dossier [`decoder-from-scratch/`](../decoder-from-scratch/) **é
 | Notebook | Idée | Statut |
 |---|---|---|
 | [`01-bert-lecarnet`](./01-bert-lecarnet.ipynb) | pré-entraîner un BERT miniature au texte à trous, sur le même corpus que le GPT | 🧪 |
-| `02` classifier un texte | une petite tête sur le vecteur `[CLS]` ; ce qu'apporte le pré-entraînement | 🔜 |
-| `03` un modèle d'embeddings | rapprocher une question et sa réponse, et chercher par le sens | 🔜 |
-| `04` un reranker | classer des paires (question, extrait) | 🔜 |
-| `05` de la classification à la décision | choisir une action, c'est classer une situation | 🔜 |
+
+La suite, à quoi servent ces vecteurs (classer, chercher, réordonner, décider), est dans le dossier [`embedding-models/`](../embedding-models/).
 
 ---
 
@@ -30,7 +28,7 @@ Dans le code, la différence d'architecture tient en un drapeau, `causal`. Le no
 
 Le tokenizer BPE du GPT (8 192 tokens) reçoit quatre tokens de plus :
 - `[MASK]` : le trou du texte à trous ;
-- `[CLS]` : placé au début de chaque séquence ; son vecteur final servira à résumer la phrase (notebook 02) ;
+- `[CLS]` : placé au début de chaque séquence ; son vecteur final servira à résumer la phrase ([`embedding-models/01`](../embedding-models/01-classifier-un-texte-allocine.ipynb)) ;
 - `[SEP]` : sépare deux textes (une question et une réponse, plus tard) ;
 - `[PAD]` : remplissage.
 
